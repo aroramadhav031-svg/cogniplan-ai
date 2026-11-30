@@ -173,23 +173,34 @@ export function App() {
     }
   };
 
-  // Task Status Update (Execution & Gamification)
+  // Task Status Update (Optimistic UI + Backend Sync & Gamification)
   const handleUpdateTaskStatus = async (taskId, newStatus, actualMinutes = null) => {
+    const previousTasks = tasks;
+    // Optimistically move card immediately in UI (0ms latency)
+    setTasks(prev => prev.map(t =>
+      t.id === taskId
+        ? { ...t, status: newStatus, ...(actualMinutes !== null && actualMinutes !== undefined ? { actual_minutes: actualMinutes } : {}) }
+        : t
+    ));
+
+    if (newStatus === 'completed') {
+      showToast('🎯 Task complete! +20 XP awarded');
+    } else if (newStatus === 'in_progress') {
+      showToast('🚀 Task marked In Progress!', 'info');
+    } else {
+      showToast('Task moved back to Pending', 'info');
+    }
+
     try {
       const payload = { status: newStatus };
       if (actualMinutes !== null && actualMinutes !== undefined) {
         payload.actual_minutes = actualMinutes;
       }
-      const res = await api.updateTask(taskId, payload);
-      if (newStatus === 'completed') {
-        showToast('🎯 Task complete! +20 XP awarded');
-      } else if (newStatus === 'in_progress') {
-        showToast('🚀 Task marked In Progress!', 'info');
-      } else {
-        showToast('Task moved back to Pending', 'info');
-      }
+      await api.updateTask(taskId, payload);
       await loadDashboardData();
     } catch (err) {
+      // Rollback UI if server call fails
+      setTasks(previousTasks);
       showToast(err.message, 'error');
     }
   };

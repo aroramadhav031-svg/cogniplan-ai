@@ -492,6 +492,17 @@ async function createSQLiteSchema() {
 // Initialize schema and seed baseline data
 const initDB = async () => {
     if (DB_DRIVER === 'mysql') {
+        // Fast-path check for serverless cold starts: skip 25+ DDL queries if schema + seed exist
+        try {
+            const [readyRows] = await getMySQLPool().execute(
+                "SELECT (SELECT COUNT(*) FROM achievements) as ach_cnt, (SELECT COUNT(*) FROM users WHERE email = 'madhav@example.com') as user_cnt"
+            );
+            if (readyRows[0] && Number(readyRows[0].ach_cnt) > 0 && Number(readyRows[0].user_cnt) > 0) {
+                return;
+            }
+        } catch (_) {
+            // Schema or DB not initialized yet -> fall through to createMySQLSchema()
+        }
         await createMySQLSchema();
     } else {
         await createSQLiteSchema();
