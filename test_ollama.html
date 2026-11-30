@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Ollama API Controller & Live Playground</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card-bg: #131b2e;
+      --border: #23314e;
+      --accent: #38bdf8;
+      --accent-hover: #0284c7;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --success: #10b981;
+      --danger: #ef4444;
+      --code-bg: #070a12;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 24px;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    /* Status Header */
+    .header-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 24px;
+      margin-bottom: 20px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      background: #042f2e;
+      color: #2dd4bf;
+      border: 1px solid #115e59;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #2dd4bf;
+      animation: pulse 2s infinite;
+    }
+    .status-pill.error {
+      background: #450a0a;
+      color: #f87171;
+      border-color: #991b1b;
+    }
+    .status-pill.error .status-dot {
+      background: #f87171;
+      animation: none;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.2); }
+    }
+
+    /* Main Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      margin-top: 0;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+    /* Input & Editors */
+    .url-bar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    select, input, textarea {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      padding: 10px 12px;
+    }
+    select:focus, input:focus, textarea:focus {
+      outline: 2px solid var(--accent);
+      border-color: transparent;
+    }
+    .method-select {
+      font-weight: 700;
+      color: #38bdf8;
+      width: 100px;
+    }
+    .url-input {
+      flex: 1;
+      font-family: Consolas, monospace;
+    }
+    textarea.code-editor {
+      width: 100%;
+      height: 220px;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      resize: vertical;
+      white-space: pre;
+    }
+    .preset-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .preset-btn:hover {
+      background: var(--border);
+      color: var(--text);
+    }
+    .preset-group {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Send Button */
+    .action-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .btn-send {
+      background: var(--accent);
+      color: #0b0f19;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 28px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-send:hover { background: var(--accent-hover); }
+    .btn-send:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+
+    /* Response View */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      cursor: pointer;
+      border-radius: 6px;
+    }
+    .tab-btn.active {
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+    }
+    .stats-bar {
+      display: flex;
+      gap: 16px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 13px;
+    }
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+    }
+    .stat-item .label {
+      font-size: 10px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+    .stat-item .val {
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .output-box {
+      flex: 1;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      overflow-y: auto;
+      max-height: 480px;
+      min-height: 250px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- Server Status Bar -->
+    <div class="header-bar">
+      <div class="brand">
+        <h1>🦙 Ollama API Controller</h1>
+      </div>
+      <div id="statusPill" class="status-pill">
+        <span class="status-dot"></span>
+        <span id="statusText">Checking Ollama Server...</span>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Request Config Column -->
+      <div class="card">
+        <div class="card-title">
+          <span>Request Configuration</span>
+          <button class="preset-btn" onclick="checkServer()">🔄 Ping Server</button>
+        </div>
+
+        <div class="field-label">HTTP Method & Endpoint</div>
+        <div class="url-bar">
+          <select id="httpMethod" class="method-select">
+            <option value="POST">POST</option>
+            <option value="GET">GET</option>
+          </select>
+          <input type="text" id="apiUrl" class="url-input" value="http://localhost:11434/api/generate" />
+        </div>
+
+        <div class="field-label">Request Headers (JSON)</div>
+        <textarea id="headersInput" class="code-editor" style="height: 75px; margin-bottom: 14px;">{
+  "Content-Type": "application/json"
+}</textarea>
+
+        <div class="card-title" style="margin-bottom: 6px;">
+          <span class="field-label" style="margin: 0;">Request Body (JSON)</span>
+          <div class="preset-group" style="margin: 0;">
+            <button class="preset-btn" onclick="loadPreset('text')">Text Preset</button>
+            <button class="preset-btn" onclick="loadPreset('json')">JSON Mode</button>
+            <button class="preset-btn" onclick="loadPreset('plan')">CogniPlan Goal</button>
+          </div>
+        </div>
+
+        <textarea id="bodyInput" class="code-editor" style="height: 220px;"></textarea>
+
+        <div class="action-row">
+          <button id="sendBtn" class="btn-send" onclick="sendRequest()">🚀 Send Request</button>
+          <span id="execMessage" style="font-size: 13px; color: var(--text-muted);">Ready</span>
+        </div>
+      </div>
+
+      <!-- Response Viewer Column -->
+      <div class="card">
+        <div class="card-title">
+          <span>Response Viewer</span>
+          <div class="tabs" style="margin: 0; padding: 0; border: none;">
+            <button class="tab-btn active" id="tabAnswer" onclick="switchTab('answer')">AI Output</button>
+            <button class="tab-btn" id="tabRaw" onclick="switchTab('raw')">Full JSON</button>
+          </div>
+        </div>
+
+        <!-- Real-time Metrics -->
+        <div class="stats-bar" id="statsBar">
+          <div class="stat-item">
+            <span class="label">HTTP Status</span>
+            <span class="val" id="resStatus">—</span>
+          </div>
+          <div class="stat-item">
+            <span class="label">Tokens</span>
+            <span class="val" id="resTokens">—</span>
+          </div>
+          <div class="stat-item">
+            <span class="label">Duration</span>
+            <span class="val" id="resDuration">—</span>
+          </div>
+          <div class="stat-item">
+            <span class="label">Generation Speed</span>
+            <span class="val" id="resSpeed">—</span>
+          </div>
+        </div>
+
+        <!-- Output Box -->
+        <div id="outputBox" class="output-box">Click "Send Request" to see Qwen's response appear here...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Presets
+    const presets = {
+      text: {
+        model: "qwen2.5:7b",
+        prompt: "Explain Docker in 2 simple sentences.",
+        stream: false
+      },
+      json: {
+        model: "qwen2.5:7b",
+        prompt: "List 3 essential Docker CLI commands with description in JSON format.",
+        format: "json",
+        stream: false
+      },
+      plan: {
+        model: "qwen2.5:7b",
+        prompt: "Create a 2-phase execution plan for learning Docker with tasks and estimated_minutes in JSON with format: {\"milestones\": [{\"title\": string, \"tasks\": [{\"title\": string, \"estimated_minutes\": number}]}]}",
+        format: "json",
+        stream: false
+      }
+    };
+
+    let activeTab = 'answer';
+    let lastResponseData = null;
+
+    function loadPreset(key) {
+      document.getElementById('bodyInput').value = JSON.stringify(presets[key], null, 2);
+    }
+
+    // Ping Ollama Server
+    async function checkServer() {
+      const pill = document.getElementById('statusPill');
+      const text = document.getElementById('statusText');
+      text.innerText = 'Checking server...';
+
+      try {
+        const res = await fetch('http://localhost:11434/api/tags');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const models = (data.models || []).map(m => m.name).join(', ') || 'none';
+        pill.className = 'status-pill';
+        text.innerText = '🟢 Ollama is running (Active: ' + models + ')';
+      } catch (err) {
+        pill.className = 'status-pill error';
+        text.innerText = '🔴 Ollama unreachable at http://localhost:11434';
+      }
+    }
+
+    // Switch Response Tabs
+    function switchTab(tab) {
+      activeTab = tab;
+      document.getElementById('tabAnswer').className = tab === 'answer' ? 'tab-btn active' : 'tab-btn';
+      document.getElementById('tabRaw').className = tab === 'raw' ? 'tab-btn active' : 'tab-btn';
+      renderResponse();
+    }
+
+    function renderResponse() {
+      const box = document.getElementById('outputBox');
+      if (!lastResponseData) return;
+
+      if (activeTab === 'answer') {
+        const text = lastResponseData.response || JSON.stringify(lastResponseData, null, 2);
+        try {
+          // If response text is itself JSON, format it nicely
+          const parsed = JSON.parse(text);
+          box.innerText = JSON.stringify(parsed, null, 2);
+        } catch {
+          box.innerText = text;
+        }
+      } else {
+        box.innerText = JSON.stringify(lastResponseData, null, 2);
+      }
+    }
+
+    // Send Custom API Request
+    async function sendRequest() {
+      const url = document.getElementById('apiUrl').value.trim();
+      const method = document.getElementById('httpMethod').value;
+      const headersRaw = document.getElementById('headersInput').value.trim();
+      const bodyRaw = document.getElementById('bodyInput').value.trim();
+      const sendBtn = document.getElementById('sendBtn');
+      const execMessage = document.getElementById('execMessage');
+      const box = document.getElementById('outputBox');
+
+      let headers = {};
+      try {
+        if (headersRaw) headers = JSON.parse(headersRaw);
+      } catch (e) {
+        alert('Invalid Headers JSON: ' + e.message);
+        return;
+      }
+
+      sendBtn.disabled = true;
+      execMessage.innerText = '⏳ Waiting for Qwen to process...';
+      box.innerText = 'Sending request to ' + url + ' ...\nWatch your CPU ramp up in Task Manager...';
+
+      const startTime = performance.now();
+
+      try {
+        const options = { method, headers };
+        if (method !== 'GET' && bodyRaw) {
+          options.body = bodyRaw;
+        }
+
+        const res = await fetch(url, options);
+        document.getElementById('resStatus').innerText = res.status + ' ' + res.statusText;
+
+        const data = await res.json();
+        lastResponseData = data;
+
+        const durationSec = ((performance.now() - startTime) / 1000).toFixed(1);
+        document.getElementById('resDuration').innerText = durationSec + 's';
+
+        if (data.eval_count && data.eval_duration) {
+          document.getElementById('resTokens').innerText = data.eval_count;
+          const speed = (data.eval_count / (data.eval_duration / 1e9)).toFixed(1);
+          document.getElementById('resSpeed').innerText = speed + ' tok/s';
+        } else {
+          document.getElementById('resTokens').innerText = '—';
+          document.getElementById('resSpeed').innerText = '—';
+        }
+
+        execMessage.innerText = '✅ Success (' + durationSec + 's)';
+        renderResponse();
+
+      } catch (err) {
+        document.getElementById('resStatus').innerText = 'Error';
+        box.innerText = '❌ Request Failed: ' + err.message + '\n\nEnsure Ollama is running and CORS allows the request.';
+        execMessage.innerText = 'Failed';
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    // Init on page load
+    loadPreset('text');
+    checkServer();
+  </script>
+</body>
+</html>
