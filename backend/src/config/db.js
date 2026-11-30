@@ -29,10 +29,15 @@ function getMysqlConfig(includeDatabase = true) {
         config.database = cleanEnv(process.env.DB_NAME, 'productivity_db');
     }
 
-    if (cleanEnv(process.env.DB_SSL) === 'true') {
+    const useSSL =
+        cleanEnv(process.env.DB_SSL).toLowerCase() === 'true' ||
+        config.host.includes('tidbcloud.com') ||
+        config.host.includes('aivencloud.com');
+
+    if (useSSL) {
         config.ssl = {
             minVersion: 'TLSv1.2',
-            rejectUnauthorized: cleanEnv(process.env.DB_SSL_REJECT_UNAUTHORIZED) !== 'false'
+            rejectUnauthorized: cleanEnv(process.env.DB_SSL_REJECT_UNAUTHORIZED).toLowerCase() !== 'false'
         };
     }
 
