@@ -1,7 +1,9 @@
 const path = require('path');
 const bcrypt = require('bcryptjs');
 
-const DB_DRIVER = (process.env.DB_DRIVER || 'sqlite').toLowerCase();
+const cleanEnv = (val, fallback = '') => (val !== undefined ? String(val).trim().replace(/^["']|["']$/g, '') : fallback);
+
+const DB_DRIVER = cleanEnv(process.env.DB_DRIVER, 'sqlite').toLowerCase();
 
 let sqliteDb = null;
 let mysqlPool = null;
@@ -12,24 +14,25 @@ function sanitizeParams(params = []) {
 
 function getMysqlConfig(includeDatabase = true) {
     const config = {
-        host: process.env.DB_HOST || 'localhost',
-        port: Number(process.env.DB_PORT || 3306),
-        user: process.env.DB_USER || 'root',
-        password: process.env.DB_PASSWORD || '',
+        host: cleanEnv(process.env.DB_HOST, 'localhost'),
+        port: Number(cleanEnv(process.env.DB_PORT, '3306')),
+        user: cleanEnv(process.env.DB_USER, 'root'),
+        password: cleanEnv(process.env.DB_PASSWORD, ''),
         waitForConnections: true,
-        connectionLimit: Number(process.env.DB_POOL_LIMIT || 10),
+        connectionLimit: Number(cleanEnv(process.env.DB_POOL_LIMIT, '10')),
         queueLimit: 0,
         // Keep DATE columns as 'YYYY-MM-DD' strings so date comparisons match SQLite behavior
         dateStrings: true
     };
 
     if (includeDatabase) {
-        config.database = process.env.DB_NAME || 'productivity_db';
+        config.database = cleanEnv(process.env.DB_NAME, 'productivity_db');
     }
 
-    if (process.env.DB_SSL === 'true') {
+    if (cleanEnv(process.env.DB_SSL) === 'true') {
         config.ssl = {
-            rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false'
+            minVersion: 'TLSv1.2',
+            rejectUnauthorized: cleanEnv(process.env.DB_SSL_REJECT_UNAUTHORIZED) !== 'false'
         };
     }
 
@@ -163,7 +166,7 @@ const withTransaction = async (callback) => {
 
 async function createMySQLSchema() {
     const mysql = require('mysql2/promise');
-    const dbName = process.env.DB_NAME || 'productivity_db';
+    const dbName = cleanEnv(process.env.DB_NAME, 'productivity_db');
     if (!/^[a-zA-Z0-9_]+$/.test(dbName)) {
         throw new Error(`Invalid DB_NAME: ${dbName}`);
     }
