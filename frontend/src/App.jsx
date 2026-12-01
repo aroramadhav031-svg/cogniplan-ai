@@ -149,10 +149,17 @@ export function App() {
     setIsProcessingProposal(true);
     try {
       const res = await api.approveProposal(proposalId, editedProposal);
-      showToast(`🎉 Plan approved! Created ${res.tasks_created} tasks. +40 XP`);
+      showToast(`🎉 Plan approved! Created ${res.tasks_created} tasks (+40 XP). Downloading PDF...`);
       setProposalData(null);
       await loadDashboardData();
       setActiveTab('tasks');
+
+      // Automatically download crisp PDF roadmap directly into Downloads folder
+      if (res.goal_id) {
+        Promise.all([api.getGoalById(res.goal_id), import('./utils/pdfExporter')])
+          .then(([goalDetails, { exportGoalRoadmapPDF }]) => exportGoalRoadmapPDF(goalDetails))
+          .catch(err => console.warn('Auto PDF download skipped:', err.message));
+      }
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -261,139 +268,15 @@ export function App() {
     }
   };
 
-  // Export Goal Roadmap as crisp Vector PDF (via zero-bloat print iframe)
+  // Export Goal Roadmap directly as PDF into browser Downloads folder
   const handleExportGoal = async (goalId) => {
     try {
-      const data = await api.getGoalById(goalId);
-      const { goal, milestones = [], unassignedTasks = [] } = data;
-
-      const escapeHtml = (str) =>
-        String(str || '')
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;');
-
-      const renderTasksHtml = (taskList) =>
-        taskList
-          .map(
-            (t) => `
-            <tr>
-              <td style="width: 28px; text-align: center; font-size: 15px;">${t.status === 'completed' ? '☑' : '☐'}</td>
-              <td>
-                <div style="font-weight: 600; color: #0f172a; ${t.status === 'completed' ? 'text-decoration: line-through; color: #64748b;' : ''}">${escapeHtml(t.title)}</div>
-                ${t.description ? `<div style="font-size: 11px; color: #475569; margin-top: 2px;">${escapeHtml(t.description)}</div>` : ''}
-              </td>
-              <td style="width: 70px; text-align: center;">${t.estimated_minutes || 60}m</td>
-              <td style="width: 75px; text-align: center; text-transform: uppercase; font-size: 10px; font-weight: 700;">${escapeHtml(t.priority || 'medium')}</td>
-              <td style="width: 90px; text-align: center;">${escapeHtml(t.due_date || 'TBD')}</td>
-            </tr>`
-          )
-          .join('');
-
-      const milestonesHtml = milestones
-        .map(
-          (m, idx) => `
-          <div class="phase">
-            <div class="phase-header">
-              <h2>Phase ${idx + 1}: ${escapeHtml(m.title)}</h2>
-              ${m.target_date ? `<span class="date">Target: ${escapeHtml(m.target_date)}</span>` : ''}
-            </div>
-            ${m.description ? `<p class="phase-desc">${escapeHtml(m.description)}</p>` : ''}
-            <table>
-              <thead>
-                <tr>
-                  <th>Done</th>
-                  <th style="text-align:left;">Task</th>
-                  <th>Est.</th>
-                  <th>Priority</th>
-                  <th>Due Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${renderTasksHtml(m.tasks || [])}
-              </tbody>
-            </table>
-          </div>`
-        )
-        .join('');
-
-      const unassignedHtml =
-        unassignedTasks.length > 0
-          ? `<div class="phase">
-              <div class="phase-header"><h2>Additional Tasks</h2></div>
-              <table>
-                <thead>
-                  <tr><th>Done</th><th style="text-align:left;">Task</th><th>Est.</th><th>Priority</th><th>Due Date</th></tr>
-                </thead>
-                <tbody>${renderTasksHtml(unassignedTasks)}</tbody>
-              </table>
-            </div>`
-          : '';
-
-      const htmlContent = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(goal.title)} - CogniPlan AI Roadmap</title>
-  <style>
-    @page { size: A4; margin: 16mm; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; line-height: 1.45; margin: 0; padding: 0; }
-    .header { border-bottom: 2px solid #4f46e5; padding-bottom: 12px; margin-bottom: 18px; }
-    .brand { font-size: 11px; font-weight: 700; color: #4f46e5; text-transform: uppercase; letter-spacing: 0.08em; }
-    h1 { font-size: 22px; margin: 4px 0 8px; color: #0f172a; }
-    .meta { display: flex; gap: 18px; font-size: 12px; color: #475569; margin-bottom: 10px; }
-    .desc { background: #f8fafc; border-left: 3px solid #6366f1; padding: 8px 12px; font-size: 12.5px; color: #334155; }
-    .phase { margin-bottom: 20px; page-break-inside: avoid; }
-    .phase-header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin-bottom: 6px; }
-    .phase-header h2 { font-size: 15px; margin: 0; color: #1e1b4b; }
-    .date { font-size: 11.5px; color: #475569; font-weight: 600; }
-    .phase-desc { font-size: 12px; color: #475569; margin: 0 0 8px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th { background: #f1f5f9; color: #334155; padding: 6px 8px; font-size: 11px; border: 1px solid #cbd5e1; }
-    td { padding: 6px 8px; border: 1px solid #e2e8f0; vertical-align: top; }
-    .footer { margin-top: 24px; border-top: 1px solid #e2e8f0; padding-top: 8px; font-size: 10.5px; color: #94a3b8; text-align: center; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div class="brand">CogniPlan AI — Execution Roadmap</div>
-    <h1>${escapeHtml(goal.title)}</h1>
-    <div class="meta">
-      <span><strong>Priority:</strong> ${escapeHtml((goal.priority || 'medium').toUpperCase())}</span>
-      <span><strong>Target Date:</strong> ${escapeHtml(goal.target_date || 'N/A')}</span>
-      <span><strong>Weekly Budget:</strong> ${goal.available_hours_per_week || 10} hrs/week</span>
-    </div>
-    ${goal.description ? `<div class="desc">${escapeHtml(goal.description)}</div>` : ''}
-  </div>
-  ${milestonesHtml}
-  ${unassignedHtml}
-  <div class="footer">Generated by CogniPlan AI • ${new Date().toLocaleDateString()}</div>
-</body>
-</html>`;
-
-      const iframe = document.createElement('iframe');
-      iframe.style.position = 'fixed';
-      iframe.style.right = '0';
-      iframe.style.bottom = '0';
-      iframe.style.width = '0';
-      iframe.style.height = '0';
-      iframe.style.border = '0';
-      document.body.appendChild(iframe);
-
-      const doc = iframe.contentWindow.document;
-      doc.open();
-      doc.write(htmlContent);
-      doc.close();
-
-      setTimeout(() => {
-        iframe.contentWindow.focus();
-        iframe.contentWindow.print();
-        setTimeout(() => {
-          document.body.removeChild(iframe);
-        }, 1500);
-      }, 200);
-
-      showToast('📄 Save as PDF dialog opened!');
+      const [goalDetails, { exportGoalRoadmapPDF }] = await Promise.all([
+        api.getGoalById(goalId),
+        import('./utils/pdfExporter')
+      ]);
+      exportGoalRoadmapPDF(goalDetails);
+      showToast('📄 Roadmap PDF downloaded!');
     } catch (err) {
       showToast('Export failed: ' + err.message, 'error');
     }

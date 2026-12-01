@@ -1,0 +1,166 @@
+import { jsPDF } from 'jspdf';
+
+/**
+ * Generates and directly downloads a clean A4 PDF execution roadmap
+ * straight into the browser's Downloads folder without any print popup.
+ */
+export function exportGoalRoadmapPDF({ goal, milestones = [], unassignedTasks = [] }) {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const margin = 16;
+  const maxWidth = 178; // 210mm A4 - 2*16mm
+  let y = 18;
+
+  const ensureSpace = (neededHeight = 14) => {
+    if (y + neededHeight > 276) {
+      doc.addPage();
+      y = 18;
+    }
+  };
+
+  // Top Accent Bar
+  doc.setFillColor(79, 70, 229); // Indigo
+  doc.rect(margin, y - 6, maxWidth, 2.2, 'F');
+
+  // Brand Label
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(79, 70, 229);
+  doc.text('COGNIPLAN AI - EXECUTION ROADMAP', margin, y);
+  y += 7;
+
+  // Goal Title
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(18);
+  doc.setTextColor(15, 23, 42);
+  const titleLines = doc.splitTextToSize(goal.title || 'Strategic Goal', maxWidth);
+  doc.text(titleLines, margin, y);
+  y += titleLines.length * 7.5 + 2;
+
+  // Metadata Line
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(71, 85, 105);
+  const metaText = `Priority: ${(goal.priority || 'medium').toUpperCase()}   |   Target Date: ${goal.target_date || 'N/A'}   |   Budget: ${goal.available_hours_per_week || 10} hrs/week`;
+  doc.text(metaText, margin, y);
+  y += 6;
+
+  // Goal Description
+  if (goal.description && goal.description.trim()) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(9.5);
+    doc.setTextColor(51, 65, 85);
+    const descLines = doc.splitTextToSize(goal.description.trim(), maxWidth - 4);
+    ensureSpace(descLines.length * 4.5 + 6);
+    doc.setDrawColor(99, 102, 241);
+    doc.setLineWidth(0.8);
+    doc.line(margin, y - 2, margin, y + descLines.length * 4.5);
+    doc.text(descLines, margin + 4, y + 1);
+    y += descLines.length * 4.5 + 7;
+  } else {
+    y += 4;
+  }
+
+  // Divider
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.3);
+  doc.line(margin, y, margin + maxWidth, y);
+  y += 8;
+
+  const renderTasks = (taskList) => {
+    taskList.forEach((task) => {
+      const statusBox = task.status === 'completed' ? '[x]' : '[ ]';
+      const taskTitleLines = doc.splitTextToSize(`${statusBox}  ${task.title}`, maxWidth - 6);
+      const descLines = task.description ? doc.splitTextToSize(task.description.trim(), maxWidth - 12) : [];
+      const blockHeight = taskTitleLines.length * 4.8 + descLines.length * 4 + 7;
+
+      ensureSpace(blockHeight);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      if (task.status === 'completed') {
+        doc.setTextColor(100, 116, 139);
+      } else {
+        doc.setTextColor(15, 23, 42);
+      }
+      doc.text(taskTitleLines, margin + 2, y);
+      y += taskTitleLines.length * 4.8;
+
+      // Sub-info line
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        `Est: ${task.estimated_minutes || 60} mins   |   Priority: ${(task.priority || 'medium').toUpperCase()}   |   Due: ${task.due_date || 'TBD'}`,
+        margin + 8,
+        y
+      );
+      y += 4.2;
+
+      if (descLines.length > 0) {
+        doc.setFontSize(8.5);
+        doc.setTextColor(71, 85, 105);
+        doc.text(descLines, margin + 8, y);
+        y += descLines.length * 4 + 2;
+      } else {
+        y += 2;
+      }
+    });
+  };
+
+  // Milestones
+  milestones.forEach((m, idx) => {
+    ensureSpace(18);
+    doc.setFillColor(241, 245, 249);
+    doc.rect(margin, y - 4.5, maxWidth, 8, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11.5);
+    doc.setTextColor(30, 27, 75);
+    const phaseHeader = `Phase ${idx + 1}: ${m.title}`;
+    doc.text(doc.splitTextToSize(phaseHeader, maxWidth - 35), margin + 2, y + 1);
+
+    if (m.target_date) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`Target: ${m.target_date}`, margin + maxWidth - 32, y + 1);
+    }
+    y += 8;
+
+    if (m.description && m.description.trim()) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(71, 85, 105);
+      const mDescLines = doc.splitTextToSize(m.description.trim(), maxWidth - 4);
+      ensureSpace(mDescLines.length * 4.2 + 4);
+      doc.text(mDescLines, margin + 2, y);
+      y += mDescLines.length * 4.2 + 3;
+    }
+
+    renderTasks(m.tasks || []);
+    y += 4;
+  });
+
+  if (unassignedTasks.length > 0) {
+    ensureSpace(16);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11.5);
+    doc.setTextColor(30, 27, 75);
+    doc.text('Additional Tasks', margin, y);
+    y += 6;
+    renderTasks(unassignedTasks);
+  }
+
+  // Footer on last page
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(148, 163, 184);
+  doc.text(`Generated by CogniPlan AI  |  ${new Date().toLocaleDateString()}`, margin, 287);
+
+  const slug = (goal.title || 'roadmap')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'cogniplan';
+
+  doc.save(`${slug}-roadmap.pdf`);
+}
