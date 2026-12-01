@@ -74,7 +74,7 @@ const updateTask = async (req, res) => {
     try {
         const userId = req.user.id;
         const taskId = req.params.id;
-        const { status, actual_minutes, due_date, title, priority, description } = req.body;
+        const { status, actual_minutes, log_minutes, due_date, title, priority, description } = req.body;
 
         // Verify ownership through goal
         const existingTask = await getQuery(`
@@ -98,6 +98,13 @@ const updateTask = async (req, res) => {
             completedAt = null;
         }
 
+        // Accumulate focus minutes when logging a Pomodoro/Focus session
+        const loggedFocusMins = Number(log_minutes) > 0 ? Number(log_minutes) : 0;
+        const nextActualMinutes = loggedFocusMins > 0
+            ? (Number(existingTask.actual_minutes) || 0) + loggedFocusMins
+            : actual_minutes;
+        const nextStatus = status || (loggedFocusMins > 0 && existingTask.status === 'pending' ? 'in_progress' : null);
+
         await runQuery(`
             UPDATE tasks 
             SET title = COALESCE(?, title),
@@ -112,8 +119,8 @@ const updateTask = async (req, res) => {
         `, [
             title,
             description,
-            status,
-            actual_minutes,
+            nextStatus,
+            nextActualMinutes,
             due_date,
             priority,
             completedAt,
@@ -121,6 +128,23 @@ const updateTask = async (req, res) => {
         ]);
 
         let gamificationUpdate = null;
+
+        // If a partial focus session was logged (without completing task), still log progress & streak!
+        if (loggedFocusMins > 0 && !nowCompleted) {
+            const today = new Date().toISOString().split('T')[0];
+            await runQuery(`
+                INSERT INTO progress_logs (user_id, goal_id, task_id, minutes_spent, log_date, notes)
+                VALUES (?, ?, ?, ?, ?, ?)
+            `, [
+                userId,
+                existingTask.goal_id,
+                taskId,
+                loggedFocusMins,
+                today,
+                'Focus session logged (In Progress)'
+            ]);
+            await recordDailyActivity(userId);
+        }
 
         // Award XP and update streak if task newly completed (Idempotent: only if not already awarded)
         if (!wasCompleted && nowCompleted) {

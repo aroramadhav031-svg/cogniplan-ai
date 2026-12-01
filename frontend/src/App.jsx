@@ -220,8 +220,8 @@ export function App() {
   // Log Task Focus / Pomodoro Progress
   const handleLogTaskProgress = async (taskId, minutes) => {
     try {
-      await api.updateTask(taskId, { actual_minutes: minutes });
-      showToast(`Logged ${minutes}m focus session!`, 'info');
+      await api.updateTask(taskId, { log_minutes: minutes });
+      showToast(`⏱️ Logged ${minutes}m focus session! Task kept In Progress.`, 'info');
       await loadDashboardData();
     } catch (err) {
       showToast(err.message, 'error');
