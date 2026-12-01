@@ -1,0 +1,222 @@
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+
+const STORAGE_KEY = 'cogniplan_focus_timer_v1';
+const FocusContext = createContext(null);
+
+export const formatTimerDisplay = (seconds) => {
+  const safe = Math.max(0, Math.floor(seconds || 0));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
+
+function loadInitialState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    if (!saved || !saved.activeTask) return null;
+
+    let timeLeft = Number(saved.timeLeft) || 0;
+    let elapsedSeconds = Number(saved.elapsedSeconds) || 0;
+    let isRunning = Boolean(saved.isRunning);
+
+    if (isRunning && saved.lastTickAt) {
+      const deltaSec = Math.max(0, Math.floor((Date.now() - saved.lastTickAt) / 1000));
+      const actualTick = Math.min(timeLeft, deltaSec);
+      timeLeft = Math.max(0, timeLeft - deltaSec);
+      elapsedSeconds += actualTick;
+      if (timeLeft === 0) isRunning = false;
+    }
+
+    return {
+      activeTask: saved.activeTask,
+      durationMinutes: Number(saved.durationMinutes) || 25,
+      timeLeft,
+      elapsedSeconds,
+      isRunning
+    };
+  } catch {
+    return null;
+  }
+}
+
+export const FocusProvider = ({ children }) => {
+  const restored = useRef(loadInitialState()).current;
+
+  const [activeTask, setActiveTask] = useState(restored?.activeTask || null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [durationMinutes, setDurationMinutes] = useState(restored?.durationMinutes || 25);
+  const [timeLeft, setTimeLeft] = useState(restored?.timeLeft ?? 25 * 60);
+  const [elapsedSeconds, setElapsedSeconds] = useState(restored?.elapsedSeconds || 0);
+  const [isRunning, setIsRunning] = useState(restored?.isRunning || false);
+  const [pipWindow, setPipWindow] = useState(null);
+
+  // Persist timer state to localStorage on changes
+  useEffect(() => {
+    if (!activeTask) {
+      localStorage.removeItem(STORAGE_KEY);
+      return;
+    }
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        activeTask,
+        durationMinutes,
+        timeLeft,
+        elapsedSeconds,
+        isRunning,
+        lastTickAt: Date.now()
+      })
+    );
+  }, [activeTask, durationMinutes, timeLeft, elapsedSeconds, isRunning]);
+
+  // Countdown interval
+  useEffect(() => {
+    if (!isRunning) return;
+    const interval = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          setIsRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isRunning]);
+
+  // Live Browser Tab Title while timer is running
+  useEffect(() => {
+    if (activeTask && isRunning) {
+      document.title = `${formatTimerDisplay(timeLeft)} • ${activeTask.title} | CogniPlan AI`;
+    } else {
+      document.title = 'CogniPlan AI';
+    }
+    return () => {
+      document.title = 'CogniPlan AI';
+    };
+  }, [activeTask, isRunning, timeLeft]);
+
+  const openTimerForTask = useCallback((task) => {
+    if (!task) return;
+    // If clicking the SAME task that's already loaded, just re-open modal without resetting!
+    if (activeTask && activeTask.id === task.id) {
+      setIsModalOpen(true);
+      return;
+    }
+    const initialMins = task.estimated_minutes ? Math.min(task.estimated_minutes, 60) : 25;
+    setActiveTask(task);
+    setDurationMinutes(initialMins);
+    setTimeLeft(initialMins * 60);
+    setElapsedSeconds(0);
+    setIsRunning(false);
+    setIsModalOpen(true);
+  }, [activeTask]);
+
+  const minimizeModal = useCallback(() => {
+    setIsModalOpen(false);
+  }, []);
+
+  const expandModal = useCallback(() => {
+    if (activeTask) setIsModalOpen(true);
+  }, [activeTask]);
+
+  const toggleRun = useCallback(() => {
+    setIsRunning((prev) => !prev);
+  }, []);
+
+  const resetTimer = useCallback(() => {
+    setIsRunning(false);
+    setTimeLeft(durationMinutes * 60);
+    setElapsedSeconds(0);
+  }, [durationMinutes]);
+
+  const setDuration = useCallback((mins) => {
+    setIsRunning(false);
+    setDurationMinutes(mins);
+    setTimeLeft(mins * 60);
+    setElapsedSeconds(0);
+  }, []);
+
+  const clearTimer = useCallback(() => {
+    setIsRunning(false);
+    setIsModalOpen(false);
+    setActiveTask(null);
+    setElapsedSeconds(0);
+    localStorage.removeItem(STORAGE_KEY);
+    if (pipWindow && !pipWindow.closed) {
+      pipWindow.close();
+      setPipWindow(null);
+    }
+  }, [pipWindow]);
+
+  // Open Always-On-Top Desktop Widget via Document Picture-in-Picture (or mini popup fallback)
+  const openDesktopWidget = useCallback(async () => {
+    if (pipWindow && !pipWindow.closed) {
+      pipWindow.focus();
+      return;
+    }
+
+    try {
+      let win = null;
+      if ('documentPictureInPicture' in window) {
+        win = await window.documentPictureInPicture.requestWindow({
+          width: 340,
+          height: 205
+        });
+      } else {
+        win = window.open(
+          '',
+          'CogniPlanFocusWidget',
+          'width=340,height=220,menubar=no,toolbar=no,location=no,status=no,resizable=yes'
+        );
+      }
+
+      if (!win) return;
+
+      // Inject clean dark styling inside the popped-out widget window
+      win.document.title = 'CogniPlan Focus Widget';
+      win.document.body.style.margin = '0';
+      win.document.body.style.padding = '0';
+      win.document.body.style.background = '#0f172a';
+      win.document.body.style.color = '#f8fafc';
+      win.document.body.style.fontFamily =
+        '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      win.document.body.style.overflow = 'hidden';
+
+      win.addEventListener('pagehide', () => setPipWindow(null));
+      win.addEventListener('beforeunload', () => setPipWindow(null));
+      setPipWindow(win);
+    } catch (err) {
+      console.warn('Could not open desktop widget:', err.message);
+    }
+  }, [pipWindow]);
+
+  return (
+    <FocusContext.Provider
+      value={{
+        activeTask,
+        isModalOpen,
+        durationMinutes,
+        timeLeft,
+        elapsedSeconds,
+        isRunning,
+        pipWindow,
+        openTimerForTask,
+        minimizeModal,
+        expandModal,
+        toggleRun,
+        resetTimer,
+        setDuration,
+        clearTimer,
+        openDesktopWidget
+      }}
+    >
+      {children}
+    </FocusContext.Provider>
+  );
+};
+
+export const useFocus = () => useContext(FocusContext);

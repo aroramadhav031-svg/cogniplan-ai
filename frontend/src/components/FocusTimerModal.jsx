@@ -1,83 +1,39 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, Play, Pause, RotateCcw, CheckCircle2, Flame, Sparkles, Volume2 } from 'lucide-react';
+import React from 'react';
+import { X, Play, Pause, RotateCcw, CheckCircle2, Flame, PictureInPicture2, Minimize2 } from 'lucide-react';
+import { useFocus, formatTimerDisplay } from '../context/FocusContext';
 
-export const FocusTimerModal = ({ isOpen, onClose, task, onCompleteSession }) => {
-  const defaultMinutes = task?.estimated_minutes ? Math.min(task.estimated_minutes, 60) : 25;
-  const [durationMinutes, setDurationMinutes] = useState(defaultMinutes);
-  const [timeLeft, setTimeLeft] = useState(defaultMinutes * 60);
-  const [isRunning, setIsRunning] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const timerRef = useRef(null);
-
-  useEffect(() => {
-    if (task) {
-      const initialMins = task.estimated_minutes ? Math.min(task.estimated_minutes, 60) : 25;
-      setDurationMinutes(initialMins);
-      setTimeLeft(initialMins * 60);
-      setElapsedSeconds(0);
-      setIsRunning(false);
-    }
-  }, [task, isOpen]);
-
-  useEffect(() => {
-    if (isRunning) {
-      timerRef.current = setInterval(() => {
-        setTimeLeft(prev => {
-          if (prev <= 1) {
-            clearInterval(timerRef.current);
-            setIsRunning(false);
-            return 0;
-          }
-          return prev - 1;
-        });
-        setElapsedSeconds(prev => prev + 1);
-      }, 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
-    }
-
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [isRunning]);
+export const FocusTimerModal = ({ onCompleteSession }) => {
+  const {
+    activeTask: task,
+    isModalOpen: isOpen,
+    durationMinutes,
+    timeLeft,
+    elapsedSeconds,
+    isRunning,
+    minimizeModal,
+    toggleRun,
+    resetTimer,
+    setDuration,
+    clearTimer,
+    openDesktopWidget
+  } = useFocus();
 
   if (!isOpen || !task) return null;
 
-  const formatTime = (seconds) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
-
-  const handleReset = () => {
-    setIsRunning(false);
-    setTimeLeft(durationMinutes * 60);
-    setElapsedSeconds(0);
-  };
-
-  const handleSetDuration = (mins) => {
-    setIsRunning(false);
-    setDurationMinutes(mins);
-    setTimeLeft(mins * 60);
-    setElapsedSeconds(0);
-  };
-
-  const handleFinishEarly = () => {
+  const handleFinishEarly = async () => {
     const actualMins = Math.max(1, Math.round(elapsedSeconds / 60));
-    onCompleteSession(task.id, actualMins, true); // true = mark task completed
-    onClose();
+    await onCompleteSession(task.id, actualMins, true); // true = mark task completed
+    clearTimer();
   };
 
-  const handleLogProgressOnly = () => {
+  const handleLogProgressOnly = async () => {
     const actualMins = Math.max(1, Math.round(elapsedSeconds / 60));
-    onCompleteSession(task.id, actualMins, false); // false = keep in progress
-    onClose();
+    await onCompleteSession(task.id, actualMins, false); // false = keep in progress
+    clearTimer();
   };
-
-  const progressPercent = Math.min(100, Math.round(((durationMinutes * 60 - timeLeft) / (durationMinutes * 60)) * 100));
 
   return (
-    <div className="modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) minimizeModal(); }}>
       <div className="modal-content" style={{ maxWidth: 520, textAlign: 'center', padding: 32 }} onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
@@ -87,9 +43,34 @@ export const FocusTimerModal = ({ isOpen, onClose, task, onCompleteSession }) =>
               Deep Focus Session
             </span>
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={onClose} style={{ padding: '4px 8px' }}>
-            <X size={16} />
-          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={openDesktopWidget}
+              title="Pop out always-on-top widget outside browser"
+              style={{ padding: '4px 10px', fontSize: '0.75rem', color: '#38bdf8', display: 'flex', alignItems: 'center', gap: 5 }}
+            >
+              <PictureInPicture2 size={14} />
+              Pop Out Widget
+            </button>
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={minimizeModal}
+              title="Minimize to floating bar (timer keeps running)"
+              style={{ padding: '4px 8px' }}
+            >
+              <Minimize2 size={15} />
+            </button>
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={clearTimer}
+              title="End & discard timer"
+              style={{ padding: '4px 8px', color: '#f87171' }}
+            >
+              <X size={15} />
+            </button>
+          </div>
         </div>
 
         {/* Task Title */}
@@ -106,7 +87,7 @@ export const FocusTimerModal = ({ isOpen, onClose, task, onCompleteSession }) =>
             <button
               key={mins}
               className={`btn btn-sm ${durationMinutes === mins ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => handleSetDuration(mins)}
+              onClick={() => setDuration(mins)}
               disabled={isRunning}
               style={{ fontSize: '0.75rem', padding: '6px 14px' }}
             >
@@ -138,13 +119,12 @@ export const FocusTimerModal = ({ isOpen, onClose, task, onCompleteSession }) =>
             letterSpacing: '-0.03em',
             color: timeLeft === 0 ? '#34d399' : 'var(--text-primary)'
           }}>
-            {formatTime(timeLeft)}
+            {formatTimerDisplay(timeLeft)}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
-            {isRunning ? '🔥 Focus Running' : timeLeft === 0 ? '🎉 Sprint Complete!' : 'Ready'}
+            {isRunning ? '🔥 Focus Running' : timeLeft === 0 ? '🎉 Sprint Complete!' : 'Paused / Ready'}
           </div>
 
-          {/* Sub-label for elapsed minutes */}
           {elapsedSeconds > 0 && (
             <div style={{ fontSize: '0.7rem', color: '#818cf8', marginTop: 4 }}>
               Active: {Math.round(elapsedSeconds / 60)} min logged
@@ -156,7 +136,7 @@ export const FocusTimerModal = ({ isOpen, onClose, task, onCompleteSession }) =>
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 14, marginBottom: 24 }}>
           <button
             className="btn btn-secondary"
-            onClick={handleReset}
+            onClick={resetTimer}
             disabled={elapsedSeconds === 0 && !isRunning}
             style={{ borderRadius: '50%', width: 44, height: 44, padding: 0 }}
             title="Reset Timer"
@@ -166,7 +146,7 @@ export const FocusTimerModal = ({ isOpen, onClose, task, onCompleteSession }) =>
 
           <button
             className="btn btn-primary"
-            onClick={() => setIsRunning(!isRunning)}
+            onClick={toggleRun}
             style={{
               padding: '12px 28px',
               fontSize: '1rem',
@@ -180,7 +160,7 @@ export const FocusTimerModal = ({ isOpen, onClose, task, onCompleteSession }) =>
               </>
             ) : (
               <>
-                <Play size={18} /> Start Focus
+                <Play size={18} /> {elapsedSeconds > 0 ? 'Resume Focus' : 'Start Focus'}
               </>
             )}
           </button>

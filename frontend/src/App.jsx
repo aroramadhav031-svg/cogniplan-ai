@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from './context/AuthContext';
+import { useFocus } from './context/FocusContext';
 import { api } from './services/api';
 
 import { Navbar } from './components/Navbar';
@@ -15,12 +16,15 @@ import { AIProposalModal } from './components/AIProposalModal';
 import { AIGenerationLoader } from './components/AIGenerationLoader';
 import { ReplanModal } from './components/ReplanModal';
 import { SettingsModal } from './components/SettingsModal';
+import { FocusTimerModal } from './components/FocusTimerModal';
+import { FocusFloatingWidget } from './components/FocusFloatingWidget';
 import { AuthScreen } from './components/AuthScreen';
 
 import { LayoutDashboard, Target, ListTodo, Trophy, Sparkles } from 'lucide-react';
 
 export function App() {
   const { user, loading: authLoading } = useAuth();
+  const { openTimerForTask } = useFocus();
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [goals, setGoals] = useState([]);
@@ -447,6 +451,7 @@ export function App() {
                   selectedGoalId={selectedGoalId}
                   onSelectGoal={setSelectedGoalId}
                   onUpdateTaskStatus={handleUpdateTaskStatus}
+                  onOpenFocusTimer={openTimerForTask}
                   onSimulateOverdue={handleSimulateOverdue}
                   onDeleteTask={handleDeleteTask}
                   onCreateTask={handleCreateTask}
@@ -502,7 +507,7 @@ export function App() {
               selectedGoalId={selectedGoalId}
               onSelectGoal={setSelectedGoalId}
               onUpdateTaskStatus={handleUpdateTaskStatus}
-              onLogTaskProgress={handleLogTaskProgress}
+              onOpenFocusTimer={openTimerForTask}
               onSimulateOverdue={handleSimulateOverdue}
               onDeleteTask={handleDeleteTask}
               onCreateTask={handleCreateTask}
@@ -561,6 +566,26 @@ export function App() {
         onClose={() => setIsSettingsOpen(false)}
         user={user}
         onSaveSuccess={(msg) => showToast(msg, 'success')}
+      />
+
+      {/* Global Persistent Focus Timer + Desktop PiP Floating Widget */}
+      <FocusTimerModal
+        onCompleteSession={async (taskId, actualMinutes, markCompleted) => {
+          if (markCompleted) {
+            await handleUpdateTaskStatus(taskId, 'completed', actualMinutes);
+          } else {
+            await handleLogTaskProgress(taskId, actualMinutes);
+          }
+        }}
+      />
+      <FocusFloatingWidget
+        onCompleteSession={async (taskId, actualMinutes, markCompleted) => {
+          if (markCompleted) {
+            await handleUpdateTaskStatus(taskId, 'completed', actualMinutes);
+          } else {
+            await handleLogTaskProgress(taskId, actualMinutes);
+          }
+        }}
       />
     </div>
   );

@@ -13,7 +13,6 @@ import {
   GripVertical,
   Timer
 } from 'lucide-react';
-import { FocusTimerModal } from './FocusTimerModal';
 
 export const TaskBoard = ({
   tasks,
@@ -24,7 +23,7 @@ export const TaskBoard = ({
   onSimulateOverdue,
   onDeleteTask,
   onCreateTask,
-  onLogTaskProgress
+  onOpenFocusTimer
 }) => {
   const [viewMode, setViewMode] = useState('kanban'); // 'kanban' | 'list'
   const [statusFilter, setStatusFilter] = useState('all');
@@ -35,9 +34,6 @@ export const TaskBoard = ({
   const [newTaskPriority, setNewTaskPriority] = useState('medium');
   const [newTaskDueDate, setNewTaskDueDate] = useState('');
   const [updatingTaskId, setUpdatingTaskId] = useState(null);
-
-  // Focus Timer Modal state
-  const [activeTimerTask, setActiveTimerTask] = useState(null);
 
   // Drag and Drop state
   const [draggedTaskId, setDraggedTaskId] = useState(null);
@@ -258,7 +254,7 @@ export const TaskBoard = ({
                 color: isInProgress ? '#fbbf24' : 'var(--text-secondary)',
                 borderColor: isInProgress ? 'rgba(245, 158, 11, 0.4)' : 'var(--border-color)'
               }}
-              onClick={() => setActiveTimerTask(task)}
+              onClick={() => onOpenFocusTimer && onOpenFocusTimer(task)}
               title="Launch Pomodoro Focus Session Timer"
             >
               <Timer size={13} color="#f59e0b" />
@@ -605,14 +601,6 @@ export const TaskBoard = ({
           </div>
         )
       )}
-
-      {/* Focus Timer Modal */}
-      <FocusTimerModal
-        isOpen={!!activeTimerTask}
-        onClose={() => setActiveTimerTask(null)}
-        task={activeTimerTask}
-        onCompleteSession={handleCompleteTimerSession}
-      />
     </div>
   );
 };
