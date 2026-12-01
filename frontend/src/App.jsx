@@ -4,6 +4,7 @@ import { api } from './services/api';
 
 import { Navbar } from './components/Navbar';
 import { KPICards } from './components/KPICards';
+import { WeeklyVelocityChart } from './components/WeeklyVelocityChart';
 import { DeviationBanner } from './components/DeviationBanner';
 import { GoalList } from './components/GoalList';
 import { TaskBoard } from './components/TaskBoard';
@@ -260,6 +261,61 @@ export function App() {
     }
   };
 
+  // Export Goal Roadmap as clean Markdown (.md) checklist
+  const handleExportGoal = async (goalId) => {
+    try {
+      const data = await api.getGoalById(goalId);
+      const { goal, milestones = [], unassignedTasks = [] } = data;
+      const lines = [
+        `# 🎯 ${goal.title}`,
+        '',
+        `**Priority:** ${(goal.priority || 'medium').toUpperCase()} | **Target Date:** ${goal.target_date || 'N/A'} | **Weekly Budget:** ${goal.available_hours_per_week || 10} hrs/week`,
+        '',
+        `> ${goal.description || 'No description provided.'}`,
+        ''
+      ];
+
+      if (milestones.length > 0) {
+        milestones.forEach((m, idx) => {
+          lines.push(`## Phase ${idx + 1}: ${m.title}`);
+          if (m.target_date) lines.push(`*Target Date: ${m.target_date}*`);
+          if (m.description) lines.push(`${m.description}`);
+          lines.push('');
+          (m.tasks || []).forEach(t => {
+            const box = t.status === 'completed' ? '[x]' : '[ ]';
+            lines.push(`- ${box} **${t.title}** _(${t.estimated_minutes || 60}m • ${t.priority || 'medium'} • Due: ${t.due_date || 'TBD'})_`);
+            if (t.description) lines.push(`  - ${t.description}`);
+          });
+          lines.push('');
+        });
+      }
+
+      if (unassignedTasks.length > 0) {
+        lines.push('## Additional Tasks');
+        unassignedTasks.forEach(t => {
+          const box = t.status === 'completed' ? '[x]' : '[ ]';
+          lines.push(`- ${box} **${t.title}** _(${t.estimated_minutes || 60}m • Due: ${t.due_date || 'TBD'})_`);
+        });
+        lines.push('');
+      }
+
+      const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const slug = (goal.title || 'roadmap').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      a.href = url;
+      a.download = `${slug}-roadmap.md`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast('📥 Roadmap exported as Markdown (.md)!');
+    } catch (err) {
+      showToast('Export failed: ' + err.message, 'error');
+    }
+  };
+
   const handleUpdateGoal = async (goalId, updatedFields) => {
     setIsSavingGoalEdit(true);
     try {
@@ -335,6 +391,8 @@ export function App() {
         gamification={gamificationData}
         onOpenCreateGoal={() => setIsCreateGoalOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenGamification={() => setActiveTab('gamification')}
+        onGoDashboard={() => setActiveTab('dashboard')}
       />
 
       <main className="app-container" style={{ marginTop: 24 }}>
@@ -386,6 +444,8 @@ export function App() {
               gamification={gamificationData}
             />
 
+            <WeeklyVelocityChart weeklyVelocity={progressSummary?.weeklyVelocity} />
+
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 350px), 1fr))', gap: 24, marginTop: 12 }}>
               {/* Active Goals Section */}
               <div className="glass-panel" style={{ padding: 20 }}>
@@ -401,6 +461,7 @@ export function App() {
                   onSelectGoal={(id) => { setSelectedGoalId(id); setActiveTab('tasks'); }}
                   onDeleteGoal={handleDeleteGoal}
                   onEditGoal={(g) => setEditingGoal(g)}
+                  onExportGoal={handleExportGoal}
                   selectedGoalId={selectedGoalId}
                   isGeneratingPlan={isGeneratingPlan}
                 />
@@ -450,6 +511,7 @@ export function App() {
               onSelectGoal={(id) => { setSelectedGoalId(id); setActiveTab('tasks'); }}
               onDeleteGoal={handleDeleteGoal}
               onEditGoal={(g) => setEditingGoal(g)}
+              onExportGoal={handleExportGoal}
               selectedGoalId={selectedGoalId}
               isGeneratingPlan={isGeneratingPlan}
             />

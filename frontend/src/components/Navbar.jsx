@@ -2,7 +2,7 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Flame, Award, LogOut, CheckCircle2, Sparkles, Settings } from 'lucide-react';
 
-export const Navbar = ({ gamification, onOpenCreateGoal, onOpenSettings }) => {
+export const Navbar = ({ gamification, onOpenCreateGoal, onOpenSettings, onOpenGamification, onGoDashboard }) => {
   const { user, logout } = useAuth();
   const stats = gamification?.stats;
 
@@ -17,7 +17,22 @@ export const Navbar = ({ gamification, onOpenCreateGoal, onOpenSettings }) => {
     }}>
       <div className="navbar-inner">
         {/* Brand */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <button
+          type="button"
+          onClick={onGoDashboard}
+          title="Go to Dashboard"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            background: 'transparent',
+            border: 'none',
+            padding: 0,
+            cursor: 'pointer',
+            textAlign: 'left',
+            color: 'inherit'
+          }}
+        >
           <div style={{
             width: 40,
             height: 40,
@@ -40,22 +55,38 @@ export const Navbar = ({ gamification, onOpenCreateGoal, onOpenSettings }) => {
               Adaptive Goal Planning & Productivity System
             </p>
           </div>
-        </div>
+        </button>
 
         {/* Center / Right: Gamification HUD & User info */}
         {user ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-            {/* Gamification HUD */}
+            {/* Gamification HUD (Clickable -> Gamification & Badges Tab) */}
             {stats && (
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                background: 'rgba(255, 255, 255, 0.04)',
-                padding: '6px 14px',
-                borderRadius: 'var(--radius-full)',
-                border: '1px solid var(--border-color)'
-              }}>
+              <button
+                type="button"
+                onClick={onOpenGamification}
+                title="View XP, Level & Badges"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  background: 'rgba(255, 255, 255, 0.04)',
+                  padding: '6px 14px',
+                  borderRadius: 'var(--radius-full)',
+                  border: '1px solid var(--border-color)',
+                  cursor: 'pointer',
+                  color: 'inherit',
+                  transition: 'border-color 0.2s, background 0.2s, transform 0.15s'
+                }}
+                onMouseEnter={e => {
+                  e.currentTarget.style.borderColor = 'rgba(129, 140, 248, 0.6)';
+                  e.currentTarget.style.background = 'rgba(99, 102, 241, 0.12)';
+                }}
+                onMouseLeave={e => {
+                  e.currentTarget.style.borderColor = 'var(--border-color)';
+                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)';
+                }}
+              >
                 {/* Level Badge */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Award size={16} color="#818cf8" />
@@ -85,7 +116,7 @@ export const Navbar = ({ gamification, onOpenCreateGoal, onOpenSettings }) => {
                     {stats.streak?.current || 0}d
                   </span>
                 </div>
-              </div>
+              </button>
             )}
 
             {/* Quick action button */}
@@ -93,24 +124,50 @@ export const Navbar = ({ gamification, onOpenCreateGoal, onOpenSettings }) => {
               + New Goal
             </button>
 
-            {/* User profile dropdown / info */}
+            {/* User profile dropdown / info (Avatar + Name clickable -> Profile Settings) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{
-                width: 34,
-                height: 34,
-                borderRadius: '50%',
-                background: 'linear-gradient(135deg, #4f46e5, #06b6d4)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontWeight: 700,
-                fontSize: '0.85rem'
-              }}>
-                {user.name.charAt(0)}
-              </div>
-              <div className="navbar-user-name">
-                <p style={{ fontSize: '0.825rem', fontWeight: 600 }}>{user.name}</p>
-              </div>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                title="Open Profile & Study Preferences"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  background: 'transparent',
+                  border: '1px solid transparent',
+                  borderRadius: 'var(--radius-full)',
+                  padding: '3px 10px 3px 3px',
+                  cursor: 'pointer',
+                  color: 'inherit',
+                  transition: 'background 0.2s, border-color 0.2s'
+                }}
+                onMouseEnter={e => {
+                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.06)';
+                  e.currentTarget.style.borderColor = 'var(--border-color)';
+                }}
+                onMouseLeave={e => {
+                  e.currentTarget.style.background = 'transparent';
+                  e.currentTarget.style.borderColor = 'transparent';
+                }}
+              >
+                <div style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: '50%',
+                  background: 'linear-gradient(135deg, #4f46e5, #06b6d4)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 700,
+                  fontSize: '0.85rem'
+                }}>
+                  {user.name.charAt(0)}
+                </div>
+                <div className="navbar-user-name">
+                  <p style={{ fontSize: '0.825rem', fontWeight: 600 }}>{user.name}</p>
+                </div>
+              </button>
               <button 
                 onClick={onOpenSettings} 
                 className="btn btn-secondary btn-sm" 

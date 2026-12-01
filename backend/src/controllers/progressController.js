@@ -44,6 +44,30 @@ const getProgressSummary = async (req, res) => {
 
         const overallCompletionRate = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
+        // Build 7-day Weekly Velocity (last 7 calendar days including today)
+        const weeklyVelocity = [];
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(d.getDate() - i);
+            const dateStr = d.toISOString().split('T')[0];
+            const dayLabel = i === 0 ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short' });
+
+            const dayLogs = logs.filter(l => String(l.log_date).slice(0, 10) === dateStr);
+            const minutes = dayLogs.reduce((acc, l) => acc + (Number(l.minutes_spent) || 0), 0);
+
+            const tasksDoneOnDay = tasks.filter(t => {
+                if (t.status !== 'completed' || !t.completed_at) return false;
+                return String(t.completed_at).slice(0, 10) === dateStr;
+            }).length;
+
+            weeklyVelocity.push({
+                date: dateStr,
+                label: dayLabel,
+                minutes,
+                tasksCompleted: Math.max(tasksDoneOnDay, dayLogs.length)
+            });
+        }
+
         res.json({
             summary: {
                 totalGoals,
@@ -55,7 +79,8 @@ const getProgressSummary = async (req, res) => {
                 activeDeviationsCount: goalDeviations.length
             },
             deviations: goalDeviations,
-            overdueTasks
+            overdueTasks,
+            weeklyVelocity
         });
     } catch (err) {
         console.error('Error fetching progress summary:', err);

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Target, Sparkles, Trash2, Calendar, Clock, Layers, ListTodo, ChevronRight, Edit3 } from 'lucide-react';
+import { Target, Sparkles, Trash2, Calendar, Clock, Layers, ListTodo, ChevronRight, Edit3, Download } from 'lucide-react';
 
 export const GoalList = ({
   goals,
@@ -7,6 +7,7 @@ export const GoalList = ({
   onSelectGoal,
   onDeleteGoal,
   onEditGoal,
+  onExportGoal,
   selectedGoalId,
   isGeneratingPlan
 }) => {
@@ -70,6 +71,16 @@ export const GoalList = ({
                     <span className="badge badge-danger">
                       {goal.overdue_task_count} Overdue
                     </span>
+                  )}
+                  {onExportGoal && (
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      style={{ padding: '4px 6px', color: '#34d399' }}
+                      onClick={() => onExportGoal(goal.id)}
+                      title="Export roadmap as Markdown (.md)"
+                    >
+                      <Download size={13} />
+                    </button>
                   )}
                   {onEditGoal && (
                     <button
