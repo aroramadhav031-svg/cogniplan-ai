@@ -50,6 +50,7 @@ export const FocusProvider = ({ children }) => {
   const [timeLeft, setTimeLeft] = useState(restored?.timeLeft ?? 25 * 60);
   const [elapsedSeconds, setElapsedSeconds] = useState(restored?.elapsedSeconds || 0);
   const [isRunning, setIsRunning] = useState(restored?.isRunning || false);
+  const [autoPopout, setAutoPopout] = useState(true);
   const [pipWindow, setPipWindow] = useState(null);
 
   // Persist timer state to localStorage on changes
@@ -115,43 +116,6 @@ export const FocusProvider = ({ children }) => {
     setIsModalOpen(true);
   }, [activeTask]);
 
-  const minimizeModal = useCallback(() => {
-    setIsModalOpen(false);
-  }, []);
-
-  const expandModal = useCallback(() => {
-    if (activeTask) setIsModalOpen(true);
-  }, [activeTask]);
-
-  const toggleRun = useCallback(() => {
-    setIsRunning((prev) => !prev);
-  }, []);
-
-  const resetTimer = useCallback(() => {
-    setIsRunning(false);
-    setTimeLeft(durationMinutes * 60);
-    setElapsedSeconds(0);
-  }, [durationMinutes]);
-
-  const setDuration = useCallback((mins) => {
-    setIsRunning(false);
-    setDurationMinutes(mins);
-    setTimeLeft(mins * 60);
-    setElapsedSeconds(0);
-  }, []);
-
-  const clearTimer = useCallback(() => {
-    setIsRunning(false);
-    setIsModalOpen(false);
-    setActiveTask(null);
-    setElapsedSeconds(0);
-    localStorage.removeItem(STORAGE_KEY);
-    if (pipWindow && !pipWindow.closed) {
-      pipWindow.close();
-      setPipWindow(null);
-    }
-  }, [pipWindow]);
-
   // Open Always-On-Top Desktop Widget via Document Picture-in-Picture (or mini popup fallback)
   const openDesktopWidget = useCallback(async () => {
     if (pipWindow && !pipWindow.closed) {
@@ -194,6 +158,79 @@ export const FocusProvider = ({ children }) => {
     }
   }, [pipWindow]);
 
+  const minimizeModal = useCallback(() => {
+    setIsModalOpen(false);
+    if (isRunning && autoPopout && (!pipWindow || pipWindow.closed)) {
+      openDesktopWidget();
+    }
+  }, [isRunning, autoPopout, pipWindow, openDesktopWidget]);
+
+  const expandModal = useCallback(() => {
+    if (activeTask) setIsModalOpen(true);
+  }, [activeTask]);
+
+  const toggleRun = useCallback(() => {
+    setIsRunning((prev) => !prev);
+  }, []);
+
+  const resetTimer = useCallback(() => {
+    setIsRunning(false);
+    setTimeLeft(durationMinutes * 60);
+    setElapsedSeconds(0);
+  }, [durationMinutes]);
+
+  const setDuration = useCallback((mins) => {
+    setIsRunning(false);
+    setDurationMinutes(mins);
+    setTimeLeft(mins * 60);
+    setElapsedSeconds(0);
+  }, []);
+
+  const clearTimer = useCallback(() => {
+    setIsRunning(false);
+    setIsModalOpen(false);
+    setActiveTask(null);
+    setElapsedSeconds(0);
+    localStorage.removeItem(STORAGE_KEY);
+    if (pipWindow && !pipWindow.closed) {
+      pipWindow.close();
+      setPipWindow(null);
+    }
+  }, [pipWindow]);
+
+  // Attempt automatic desktop pop-out when browser tab is minimized/hidden while running
+  useEffect(() => {
+    if (!activeTask || !isRunning || !autoPopout) return;
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && (!pipWindow || pipWindow.closed)) {
+        openDesktopWidget();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Register Chrome MediaSession enterpictureinpicture handler when supported
+    try {
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.setActionHandler('enterpictureinpicture', () => {
+          if (!pipWindow || pipWindow.closed) openDesktopWidget();
+        });
+      }
+    } catch (_) {
+      // Ignore if browser doesn't support enterpictureinpicture action
+    }
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      try {
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.setActionHandler('enterpictureinpicture', null);
+        }
+      } catch (_) {}
+    };
+  }, [activeTask, isRunning, autoPopout, pipWindow, openDesktopWidget]);
+
   return (
     <FocusContext.Provider
       value={{
@@ -203,6 +240,8 @@ export const FocusProvider = ({ children }) => {
         timeLeft,
         elapsedSeconds,
         isRunning,
+        autoPopout,
+        setAutoPopout,
         pipWindow,
         openTimerForTask,
         minimizeModal,
