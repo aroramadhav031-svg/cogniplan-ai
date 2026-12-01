@@ -77,7 +77,7 @@ export const GoalList = ({
                       className="btn btn-secondary btn-sm"
                       style={{ padding: '4px 6px', color: '#34d399' }}
                       onClick={() => onExportGoal(goal.id)}
-                      title="Export roadmap as Markdown (.md)"
+                      title="Export roadmap as PDF"
                     >
                       <Download size={13} />
                     </button>
