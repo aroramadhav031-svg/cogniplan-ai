@@ -1,0 +1,35 @@
+name: CogniPlan AI CI Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify-backend-and-frontend:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Backend Dependencies & Syntax Check
+        working-directory: ./backend
+        run: |
+          npm install
+          for file in src/*.js src/**/*.js; do
+            echo "Checking $file..."
+            node -c "$file"
+          done
+
+      - name: Install Frontend Dependencies & Production Build
+        working-directory: ./frontend
+        run: |
+          npm install
+          npm run build

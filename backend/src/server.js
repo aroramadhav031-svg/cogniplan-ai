@@ -15,7 +15,32 @@ const { checkAIStatus } = require('./services/aiAdapter');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
+app.set('trust proxy', 1);
+
+// Production CORS Lock: Allow only trusted frontend origins
+const allowedLocalOrigins = new Set([
+    'http://localhost:5173',
+    'http://localhost:5174',
+    'http://127.0.0.1:5173'
+]);
+
+const customOrigin = process.env.ALLOWED_ORIGIN ? process.env.ALLOWED_ORIGIN.trim() : null;
+
+app.use(cors({
+    origin: (origin, callback) => {
+        // Allow same-origin / server-to-server / health check requests with no Origin header
+        if (!origin) return callback(null, true);
+        if (allowedLocalOrigins.has(origin)) return callback(null, true);
+        if (customOrigin && origin === customOrigin) return callback(null, true);
+        // Allow our Vercel production & preview deployments
+        if (/^https:\/\/[a-z0-9-]+(?:-[a-z0-9-]+)*\.vercel\.app$/i.test(origin)) {
+            return callback(null, true);
+        }
+        return callback(new Error(`CORS Policy: Origin "${origin}" is not authorized.`));
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+}));
 app.use(express.json());
 
 // Request logger for debugging
