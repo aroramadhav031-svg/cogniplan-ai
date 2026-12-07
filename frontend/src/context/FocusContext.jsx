@@ -32,6 +32,7 @@ function loadInitialState() {
     return {
       activeTask: saved.activeTask,
       durationMinutes: Number(saved.durationMinutes) || 25,
+      previousLoggedMinutes: Number(saved.previousLoggedMinutes) || 0,
       timeLeft,
       elapsedSeconds,
       isRunning
@@ -47,6 +48,7 @@ export const FocusProvider = ({ children }) => {
   const [activeTask, setActiveTask] = useState(restored?.activeTask || null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState(restored?.durationMinutes || 25);
+  const [previousLoggedMinutes, setPreviousLoggedMinutes] = useState(restored?.previousLoggedMinutes || 0);
   const [timeLeft, setTimeLeft] = useState(restored?.timeLeft ?? 25 * 60);
   const [elapsedSeconds, setElapsedSeconds] = useState(restored?.elapsedSeconds || 0);
   const [isRunning, setIsRunning] = useState(restored?.isRunning || false);
@@ -64,13 +66,14 @@ export const FocusProvider = ({ children }) => {
       JSON.stringify({
         activeTask,
         durationMinutes,
+        previousLoggedMinutes,
         timeLeft,
         elapsedSeconds,
         isRunning,
         lastTickAt: Date.now()
       })
     );
-  }, [activeTask, durationMinutes, timeLeft, elapsedSeconds, isRunning]);
+  }, [activeTask, durationMinutes, previousLoggedMinutes, timeLeft, elapsedSeconds, isRunning]);
 
   // Countdown interval
   useEffect(() => {
@@ -107,10 +110,14 @@ export const FocusProvider = ({ children }) => {
       setIsModalOpen(true);
       return;
     }
-    const initialMins = task.estimated_minutes ? Math.min(task.estimated_minutes, 60) : 25;
+    const baseDuration = task.estimated_minutes ? Math.min(task.estimated_minutes, 60) : 25;
+    const prevMins = Math.max(0, Number(task.actual_minutes) || 0);
+    const remainingMins = prevMins < baseDuration ? (baseDuration - prevMins) : 15;
+
     setActiveTask(task);
-    setDurationMinutes(initialMins);
-    setTimeLeft(initialMins * 60);
+    setPreviousLoggedMinutes(prevMins);
+    setDurationMinutes(baseDuration);
+    setTimeLeft(remainingMins * 60);
     setElapsedSeconds(0);
     setIsRunning(false);
     setIsModalOpen(true);
@@ -175,21 +182,26 @@ export const FocusProvider = ({ children }) => {
 
   const resetTimer = useCallback(() => {
     setIsRunning(false);
-    setTimeLeft(durationMinutes * 60);
+    const remainingMins = previousLoggedMinutes < durationMinutes
+      ? (durationMinutes - previousLoggedMinutes)
+      : 15;
+    setTimeLeft(remainingMins * 60);
     setElapsedSeconds(0);
-  }, [durationMinutes]);
+  }, [durationMinutes, previousLoggedMinutes]);
 
   const setDuration = useCallback((mins) => {
     setIsRunning(false);
     setDurationMinutes(mins);
-    setTimeLeft(mins * 60);
+    const remainingMins = previousLoggedMinutes < mins ? (mins - previousLoggedMinutes) : mins;
+    setTimeLeft(remainingMins * 60);
     setElapsedSeconds(0);
-  }, []);
+  }, [previousLoggedMinutes]);
 
   const clearTimer = useCallback(() => {
     setIsRunning(false);
     setIsModalOpen(false);
     setActiveTask(null);
+    setPreviousLoggedMinutes(0);
     setElapsedSeconds(0);
     localStorage.removeItem(STORAGE_KEY);
     if (pipWindow && !pipWindow.closed) {
@@ -237,6 +249,7 @@ export const FocusProvider = ({ children }) => {
         activeTask,
         isModalOpen,
         durationMinutes,
+        previousLoggedMinutes,
         timeLeft,
         elapsedSeconds,
         isRunning,

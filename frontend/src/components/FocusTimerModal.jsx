@@ -7,6 +7,7 @@ export const FocusTimerModal = ({ onCompleteSession }) => {
     activeTask: task,
     isModalOpen: isOpen,
     durationMinutes,
+    previousLoggedMinutes,
     timeLeft,
     elapsedSeconds,
     isRunning,
@@ -25,6 +26,8 @@ export const FocusTimerModal = ({ onCompleteSession }) => {
 
   const confirmComplete = confirmTaskId === task.id;
   const loggedMins = Math.max(1, Math.round(elapsedSeconds / 60));
+  const totalSeconds = (previousLoggedMinutes * 60) + elapsedSeconds;
+  const totalLoggedMins = previousLoggedMinutes + (elapsedSeconds > 0 ? loggedMins : 0);
 
   const handleFinishConfirmed = async () => {
     setIsSubmitting(true);
@@ -94,6 +97,9 @@ export const FocusTimerModal = ({ onCompleteSession }) => {
         </h3>
         <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: 24 }}>
           Goal: {task.goal_title || 'Active Goal'} • Est: {task.estimated_minutes}m
+          {previousLoggedMinutes > 0 && (
+            <span style={{ color: '#a5b4fc', fontWeight: 600 }}> • Prev Logged: {previousLoggedMinutes}m</span>
+          )}
         </p>
 
         {/* Cadence Presets */}
@@ -140,9 +146,9 @@ export const FocusTimerModal = ({ onCompleteSession }) => {
             {isRunning ? '🔥 Focus Running' : timeLeft === 0 ? '🎉 Sprint Complete!' : 'Paused / Ready'}
           </div>
 
-          {elapsedSeconds > 0 && (
+          {(elapsedSeconds > 0 || previousLoggedMinutes > 0) && (
             <div style={{ fontSize: '0.7rem', color: '#818cf8', marginTop: 4 }}>
-              Elapsed: {formatTimerDisplay(elapsedSeconds)} (~{loggedMins}m)
+              Total: {formatTimerDisplay(totalSeconds)} ({previousLoggedMinutes > 0 ? `+${formatTimerDisplay(elapsedSeconds)} now` : `~${loggedMins}m`})
             </div>
           )}
         </div>
@@ -243,7 +249,9 @@ export const FocusTimerModal = ({ onCompleteSession }) => {
                   ? 'Start Timer to Log'
                   : isSubmitting
                     ? 'Saving...'
-                    : `Log ${loggedMins}m (Keep In Progress)`}
+                    : previousLoggedMinutes > 0
+                      ? `Log +${loggedMins}m (Total: ${totalLoggedMins}m)`
+                      : `Log ${loggedMins}m (Keep In Progress)`}
               </button>
 
               <button

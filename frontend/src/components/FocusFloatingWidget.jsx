@@ -7,6 +7,7 @@ export const FocusFloatingWidget = ({ onCompleteSession }) => {
   const {
     activeTask,
     isModalOpen,
+    previousLoggedMinutes,
     timeLeft,
     elapsedSeconds,
     isRunning,
@@ -24,6 +25,7 @@ export const FocusFloatingWidget = ({ onCompleteSession }) => {
 
   const confirmComplete = confirmTaskId === activeTask.id;
   const loggedMins = Math.max(1, Math.round(elapsedSeconds / 60));
+  const totalSeconds = (previousLoggedMinutes * 60) + elapsedSeconds;
 
   const handleLogFromWidget = async () => {
     if (elapsedSeconds < 1 || isSubmitting) return;
@@ -74,7 +76,7 @@ export const FocusFloatingWidget = ({ onCompleteSession }) => {
                 {isRunning ? '● Focus Running' : '❚❚ Paused'}
               </span>
               <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                Elapsed: {formatTimerDisplay(elapsedSeconds)}
+                Total: {formatTimerDisplay(totalSeconds)}
               </span>
             </div>
 
@@ -185,7 +187,7 @@ export const FocusFloatingWidget = ({ onCompleteSession }) => {
                     opacity: elapsedSeconds < 1 || isSubmitting ? 0.45 : 1
                   }}
                 >
-                  {isSubmitting ? '...' : `Log ${loggedMins}m`}
+                  {isSubmitting ? '...' : previousLoggedMinutes > 0 ? `Log +${loggedMins}m` : `Log ${loggedMins}m`}
                 </button>
                 <button
                   onClick={() => setConfirmTaskId(activeTask.id)}
