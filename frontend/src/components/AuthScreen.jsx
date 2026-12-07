@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Sparkles, LogIn, UserPlus, CheckCircle2, ShieldCheck, Zap } from 'lucide-react';
+import { Sparkles, LogIn, UserPlus, CheckCircle2, ShieldCheck, Zap, Eye, EyeOff } from 'lucide-react';
 
 export const AuthScreen = () => {
   const { login, register, quickDemoLogin } = useAuth();
@@ -8,6 +8,7 @@ export const AuthScreen = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -153,14 +154,39 @@ export const AuthScreen = () => {
 
           <div className="form-group">
             <label className="form-label">Password</label>
-            <input
-              type="password"
-              className="form-control"
-              placeholder="••••••••"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              required
-            />
+            <div style={{ position: 'relative' }}>
+              <input
+                type={showPassword ? 'text' : 'password'}
+                className="form-control"
+                style={{ paddingRight: 42 }}
+                placeholder="••••••••"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(prev => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                title={showPassword ? 'Hide password' : 'Show password'}
+                style={{
+                  position: 'absolute',
+                  right: 10,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: 4
+                }}
+              >
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
           </div>
 
           <button
@@ -188,6 +214,7 @@ export const AuthScreen = () => {
             onClick={() => {
               setIsRegister(!isRegister);
               setError('');
+              setShowPassword(false);
             }}
           >
             {isRegister ? 'Already have an account? Sign In' : "Don't have an account? Create one"}
