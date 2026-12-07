@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { api } from '../services/api';
 import { 
   CheckCircle2, 
   Circle, 
@@ -11,7 +12,11 @@ import {
   LayoutGrid, 
   List, 
   GripVertical,
-  Timer
+  Timer,
+  Lock,
+  AlertTriangle,
+  History,
+  X
 } from 'lucide-react';
 
 export const TaskBoard = ({
@@ -23,7 +28,8 @@ export const TaskBoard = ({
   onSimulateOverdue,
   onDeleteTask,
   onCreateTask,
-  onOpenFocusTimer
+  onOpenFocusTimer,
+  onNotify
 }) => {
   const [viewMode, setViewMode] = useState('kanban'); // 'kanban' | 'list'
   const [statusFilter, setStatusFilter] = useState('all');
@@ -38,6 +44,10 @@ export const TaskBoard = ({
   // Drag and Drop state
   const [draggedTaskId, setDraggedTaskId] = useState(null);
   const [dragOverColumn, setDragOverColumn] = useState(null);
+
+  // Irreversible completion caution modal & task time-log history modal
+  const [pendingCompleteTask, setPendingCompleteTask] = useState(null);
+  const [timeLogModal, setTimeLogModal] = useState(null);
 
   const today = new Date().toISOString().split('T')[0];
 
@@ -88,10 +98,31 @@ export const TaskBoard = ({
     }
   };
 
+  const handleViewTaskLogs = async (task) => {
+    setTimeLogModal({ task, logs: [], loading: true, error: null });
+    try {
+      const data = await api.getTaskLogs(task.id);
+      setTimeLogModal({ task: data.task || task, logs: data.logs || [], loading: false, error: null });
+    } catch (err) {
+      setTimeLogModal({ task, logs: [], loading: false, error: err.message });
+    }
+  };
+
+  const handleConfirmComplete = async () => {
+    if (!pendingCompleteTask) return;
+    const taskToComplete = pendingCompleteTask;
+    setPendingCompleteTask(null);
+    await handleStatusChangeSafe(taskToComplete.id, 'completed');
+  };
+
   // Drag and drop handlers
-  const handleDragStart = (e, taskId) => {
-    setDraggedTaskId(taskId);
-    e.dataTransfer.setData('text/plain', taskId);
+  const handleDragStart = (e, task) => {
+    if (task.status === 'completed') {
+      e.preventDefault();
+      return;
+    }
+    setDraggedTaskId(task.id);
+    e.dataTransfer.setData('text/plain', task.id);
     e.dataTransfer.effectAllowed = 'move';
   };
 
@@ -117,6 +148,18 @@ export const TaskBoard = ({
     const task = tasks.find(t => t.id === taskId);
     if (!task || task.status === targetStatus) return;
 
+    if (task.status === 'completed' && targetStatus !== 'completed') {
+      if (onNotify) {
+        onNotify('🔒 Completed tasks cannot be reverted back to Pending or In Progress.', 'error');
+      }
+      return;
+    }
+
+    if (targetStatus === 'completed') {
+      setPendingCompleteTask(task);
+      return;
+    }
+
     await handleStatusChangeSafe(taskId, targetStatus);
   };
 
@@ -139,8 +182,8 @@ export const TaskBoard = ({
     return (
       <div
         key={task.id}
-        draggable
-        onDragStart={e => handleDragStart(e, task.id)}
+        draggable={!isCompleted}
+        onDragStart={e => handleDragStart(e, task)}
         style={{
           background: isCompleted
             ? 'rgba(255, 255, 255, 0.02)'
@@ -160,31 +203,36 @@ export const TaskBoard = ({
           justifyContent: 'space-between',
           gap: 12,
           boxShadow: isInProgress ? '0 0 16px rgba(6, 182, 212, 0.2)' : 'none',
-          cursor: 'grab',
+          cursor: isCompleted ? 'default' : 'grab',
           transition: 'all 0.2s ease',
           opacity: isUpdating ? 0.5 : 1
         }}
       >
         {/* Top/Left: Drag handle + checkbox + Title */}
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-          <div style={{ cursor: 'grab', color: 'var(--text-muted)', paddingTop: 2 }} title="Drag to change column">
-            <GripVertical size={14} />
+          <div
+            style={{ cursor: isCompleted ? 'not-allowed' : 'grab', color: isCompleted ? '#34d399' : 'var(--text-muted)', paddingTop: 2 }}
+            title={isCompleted ? 'Completed & locked (cannot drag back)' : 'Drag to change column'}
+          >
+            {isCompleted ? <Lock size={13} /> : <GripVertical size={14} />}
           </div>
 
           <button
             style={{
               background: 'transparent',
               border: 'none',
-              cursor: isUpdating ? 'not-allowed' : 'pointer',
+              cursor: isUpdating || isCompleted ? 'not-allowed' : 'pointer',
               color: isCompleted ? '#34d399' : isInProgress ? '#06b6d4' : 'var(--text-muted)',
               display: 'flex',
               alignItems: 'center',
               padding: 0,
               paddingTop: 1
             }}
-            disabled={isUpdating}
-            onClick={() => handleStatusChangeSafe(task.id, isCompleted ? 'pending' : 'completed')}
-            title={isCompleted ? 'Mark Pending' : 'Mark Completed (+20 XP)'}
+            disabled={isUpdating || isCompleted}
+            onClick={() => {
+              if (!isCompleted) setPendingCompleteTask(task);
+            }}
+            title={isCompleted ? 'Completed & Locked (cannot be reverted)' : 'Mark Completed (+20 XP) — Permanent action'}
           >
             {isCompleted ? <CheckCircle2 size={20} /> : <Circle size={20} />}
           </button>
@@ -213,6 +261,12 @@ export const TaskBoard = ({
                 </span>
               )}
 
+              {isCompleted && (
+                <span className="badge badge-success" style={{ fontSize: '0.62rem', padding: '2px 6px' }}>
+                  <Lock size={10} /> Locked
+                </span>
+              )}
+
               {isOverdue && (
                 <span className="badge badge-danger" style={{ fontSize: '0.65rem', padding: '2px 6px' }}>
                   OVERDUE
@@ -220,10 +274,33 @@ export const TaskBoard = ({
               )}
             </div>
 
-            <div style={{ display: 'flex', gap: 10, fontSize: '0.725rem', color: 'var(--text-muted)', marginTop: 6, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 10, fontSize: '0.725rem', color: 'var(--text-muted)', marginTop: 6, flexWrap: 'wrap', alignItems: 'center' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                <Clock size={11} /> {task.estimated_minutes}m
+                <Clock size={11} /> {task.estimated_minutes}m est
               </span>
+              {(Number(task.actual_minutes) > 0 || Number(task.log_count) > 0) && (
+                <button
+                  type="button"
+                  onClick={() => handleViewTaskLogs(task)}
+                  title="View focus session time logs from progress_logs"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '1px 7px',
+                    borderRadius: 999,
+                    background: 'rgba(129, 140, 248, 0.14)',
+                    border: '1px solid rgba(129, 140, 248, 0.35)',
+                    color: '#a5b4fc',
+                    fontSize: '0.68rem',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <History size={10} />
+                  {task.actual_minutes || 0}m logged ({task.log_count || 0})
+                </button>
+              )}
               {task.due_date && (
                 <span style={{ display: 'flex', alignItems: 'center', gap: 3, color: isOverdue ? '#f87171' : 'inherit' }}>
                   <Calendar size={11} /> {task.due_date}
@@ -600,6 +677,136 @@ export const TaskBoard = ({
             {filteredTasks.map(task => renderTaskCard(task, false))}
           </div>
         )
+      )}
+
+      {/* Caution Confirmation Modal Before Marking Task Completed */}
+      {pendingCompleteTask && (
+        <div className="modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) setPendingCompleteTask(null); }}>
+          <div className="modal-content" style={{ maxWidth: 460 }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <span className="badge badge-warning">
+                <AlertTriangle size={13} />
+                Irreversible Action
+              </span>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => setPendingCompleteTask(null)}
+                style={{ padding: '4px 8px' }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <h3 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: 8 }}>
+              Mark Task as Completed?
+            </h3>
+            <p style={{ fontSize: '0.88rem', color: 'var(--text-primary)', fontWeight: 600, marginBottom: 14 }}>
+              "{pendingCompleteTask.title}"
+            </p>
+
+            <div style={{
+              background: 'rgba(245, 158, 11, 0.12)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+              borderRadius: 'var(--radius-md)',
+              padding: 12,
+              fontSize: '0.82rem',
+              color: '#fde68a',
+              lineHeight: 1.5,
+              marginBottom: 20
+            }}>
+              <strong>Caution:</strong> Once you move this task to <strong>Completed (+20 XP)</strong>, it gets{' '}
+              <strong>permanently locked</strong> and <strong>cannot be reverted back</strong> to Pending or In Progress.
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => setPendingCompleteTask(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-success btn-sm"
+                onClick={handleConfirmComplete}
+              >
+                <CheckCircle2 size={15} />
+                Confirm & Complete (+20 XP)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Task Time Logs Modal (Relational progress_logs table) */}
+      {timeLogModal && (
+        <div className="modal-overlay" onMouseDown={e => { if (e.target === e.currentTarget) setTimeLogModal(null); }}>
+          <div className="modal-content" style={{ maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <span className="badge badge-primary">
+                <History size={13} />
+                Task Time Logs (progress_logs)
+              </span>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => setTimeLogModal(null)}
+                style={{ padding: '4px 8px' }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <h3 style={{ fontSize: '1.08rem', fontWeight: 800, marginBottom: 4 }}>
+              {timeLogModal.task.title}
+            </h3>
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: 16 }}>
+              Total Logged: <strong>{timeLogModal.task.actual_minutes || 0}m</strong> • Estimated:{' '}
+              <strong>{timeLogModal.task.estimated_minutes || 60}m</strong>
+            </p>
+
+            {timeLogModal.loading ? (
+              <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                Loading session logs...
+              </div>
+            ) : timeLogModal.error ? (
+              <div style={{ padding: 12, borderRadius: 8, background: 'rgba(239, 68, 68, 0.12)', color: '#f87171', fontSize: '0.82rem' }}>
+                {timeLogModal.error}
+              </div>
+            ) : timeLogModal.logs.length === 0 ? (
+              <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                No focus sessions logged yet for this task.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 300, overflowY: 'auto' }}>
+                {timeLogModal.logs.map(log => (
+                  <div
+                    key={log.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '10px 12px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'rgba(255, 255, 255, 0.03)',
+                      border: '1px solid var(--border-color)'
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {log.notes || 'Focus session logged'}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                        Date: {String(log.log_date).slice(0, 10)}
+                      </div>
+                    </div>
+                    <span className="badge badge-primary" style={{ fontSize: '0.75rem' }}>
+                      {log.minutes_spent}m
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

@@ -23,3 +23,9 @@ Thumbs.db
 __pycache__/
 *.pyc
 .vscode/
+
+# Local College Exhibition Deliverables & Formats (Keep out of production git repo)
+Exhibition_Deliverables/
+Six Months Final Project Report Format.docx
+WhatsApp Image*
+

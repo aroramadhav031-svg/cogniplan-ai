@@ -1,5 +1,5 @@
 require('dotenv').config();
-const { initDB, closeDB, withTransaction, getQuery, runQuery } = require('../src/config/db');
+const { DB_DRIVER, initDB, closeDB, withTransaction, getQuery, runQuery, allQuery } = require('../src/config/db');
 
 async function testDatabaseRobustness() {
     console.log('🧪 Starting Database Robustness & Transaction Tests...\n');
@@ -8,13 +8,32 @@ async function testDatabaseRobustness() {
     try {
         // --- TEST 1: Verification of Composite Performance Indexes ---
         console.log('1. Verifying Database Performance Indexes...');
-        const indexes = await runQuery(`
-            SELECT DISTINCT INDEX_NAME, TABLE_NAME 
-            FROM INFORMATION_SCHEMA.STATISTICS 
-            WHERE TABLE_SCHEMA = DATABASE() 
-              AND INDEX_NAME IN ('idx_tasks_goal_status', 'idx_xp_events_user_task', 'idx_ai_proposals_user_status', 'idx_progress_logs_user_goal');
-        `);
-        console.log('   Performance Indexes Verified in MySQL:', indexes.length || 'Present', '✅ PASS');
+        const expectedIndexes = [
+            'idx_tasks_goal_status',
+            'idx_xp_events_user_task',
+            'idx_ai_proposals_user_status',
+            'idx_progress_logs_user_goal'
+        ];
+        let foundIndexes;
+        if (DB_DRIVER === 'mysql') {
+            foundIndexes = await allQuery(`
+                SELECT DISTINCT INDEX_NAME AS name
+                FROM INFORMATION_SCHEMA.STATISTICS
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND INDEX_NAME IN (?, ?, ?, ?)
+            `, expectedIndexes);
+        } else {
+            const indexTables = ['tasks', 'xp_events', 'ai_proposals', 'progress_logs'];
+            const indexRows = await Promise.all(indexTables.map(table => allQuery(`PRAGMA index_list('${table}')`)));
+            foundIndexes = indexRows.flatMap(rows => rows.map(index => ({ name: index.name })))
+                .filter(index => expectedIndexes.includes(index.name));
+        }
+        const foundIndexNames = new Set(foundIndexes.map(index => index.name));
+        const missingIndexes = expectedIndexes.filter(name => !foundIndexNames.has(name));
+        if (missingIndexes.length > 0) {
+            throw new Error(`Missing performance indexes: ${missingIndexes.join(', ')}`);
+        }
+        console.log(`   Verified ${foundIndexes.length} composite performance indexes ✅ PASS`);
 
         // Fetch demo user and goal
         const demoUser = await getQuery('SELECT id FROM users WHERE email = ?', ['madhav@example.com']);

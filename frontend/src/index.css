@@ -170,6 +170,13 @@ h1, h2, h3, h4 {
   border-radius: var(--radius-sm);
 }
 
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
 /* Badges / Pills */
 .badge {
   display: inline-flex;

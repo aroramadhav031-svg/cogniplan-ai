@@ -127,14 +127,14 @@ export const FocusProvider = ({ children }) => {
       let win = null;
       if ('documentPictureInPicture' in window) {
         win = await window.documentPictureInPicture.requestWindow({
-          width: 340,
-          height: 205
+          width: 360,
+          height: 240
         });
       } else {
         win = window.open(
           '',
           'CogniPlanFocusWidget',
-          'width=340,height=220,menubar=no,toolbar=no,location=no,status=no,resizable=yes'
+          'width=360,height=250,menubar=no,toolbar=no,location=no,status=no,resizable=yes'
         );
       }
 

@@ -7,9 +7,16 @@ const DB_DRIVER = cleanEnv(process.env.DB_DRIVER, 'sqlite').toLowerCase();
 
 let sqliteDb = null;
 let mysqlPool = null;
+let sqliteOperationQueue = Promise.resolve();
 
 function sanitizeParams(params = []) {
     return params.map((p) => (p === undefined ? null : p));
+}
+
+function withSQLiteLock(operation) {
+    const result = sqliteOperationQueue.then(operation, operation);
+    sqliteOperationQueue = result.then(() => undefined, () => undefined);
+    return result;
 }
 
 function getMysqlConfig(includeDatabase = true) {
@@ -61,6 +68,36 @@ function getMySQLPool() {
     return mysqlPool;
 }
 
+const runSQLiteQuery = (sql, params = []) => {
+    const db = getSQLiteDb();
+    return new Promise((resolve, reject) => {
+        db.run(sql, sanitizeParams(params), function (err) {
+            if (err) reject(err);
+            else resolve({ id: this.lastID, changes: this.changes });
+        });
+    });
+};
+
+const getSQLiteQuery = (sql, params = []) => {
+    const db = getSQLiteDb();
+    return new Promise((resolve, reject) => {
+        db.get(sql, sanitizeParams(params), (err, row) => {
+            if (err) reject(err);
+            else resolve(row);
+        });
+    });
+};
+
+const allSQLiteQuery = (sql, params = []) => {
+    const db = getSQLiteDb();
+    return new Promise((resolve, reject) => {
+        db.all(sql, sanitizeParams(params), (err, rows) => {
+            if (err) reject(err);
+            else resolve(rows);
+        });
+    });
+};
+
 // Unified promise-based query helpers (SQLite + MySQL Connection Pool)
 const runQuery = async (sql, params = []) => {
     const cleanParams = sanitizeParams(params);
@@ -70,13 +107,7 @@ const runQuery = async (sql, params = []) => {
         return { id: result.insertId, changes: result.affectedRows };
     }
 
-    const db = getSQLiteDb();
-    return new Promise((resolve, reject) => {
-        db.run(sql, cleanParams, function (err) {
-            if (err) reject(err);
-            else resolve({ id: this.lastID, changes: this.changes });
-        });
-    });
+    return withSQLiteLock(() => runSQLiteQuery(sql, cleanParams));
 };
 
 const getQuery = async (sql, params = []) => {
@@ -87,13 +118,7 @@ const getQuery = async (sql, params = []) => {
         return rows[0];
     }
 
-    const db = getSQLiteDb();
-    return new Promise((resolve, reject) => {
-        db.get(sql, cleanParams, (err, row) => {
-            if (err) reject(err);
-            else resolve(row);
-        });
-    });
+    return withSQLiteLock(() => getSQLiteQuery(sql, cleanParams));
 };
 
 const allQuery = async (sql, params = []) => {
@@ -104,13 +129,7 @@ const allQuery = async (sql, params = []) => {
         return rows;
     }
 
-    const db = getSQLiteDb();
-    return new Promise((resolve, reject) => {
-        db.all(sql, cleanParams, (err, rows) => {
-            if (err) reject(err);
-            else resolve(rows);
-        });
-    });
+    return withSQLiteLock(() => allSQLiteQuery(sql, cleanParams));
 };
 
 /**
@@ -156,16 +175,22 @@ const withTransaction = async (callback) => {
             connection.release();
         }
     } else {
-        await runQuery('BEGIN TRANSACTION');
-        const tx = { runQuery, getQuery, allQuery };
-        try {
-            const result = await callback(tx);
-            await runQuery('COMMIT');
-            return result;
-        } catch (err) {
-            await runQuery('ROLLBACK');
-            throw err;
-        }
+        return withSQLiteLock(async () => {
+            await runSQLiteQuery('BEGIN TRANSACTION');
+            const tx = {
+                runQuery: runSQLiteQuery,
+                getQuery: getSQLiteQuery,
+                allQuery: allSQLiteQuery
+            };
+            try {
+                const result = await callback(tx);
+                await runSQLiteQuery('COMMIT');
+                return result;
+            } catch (err) {
+                await runSQLiteQuery('ROLLBACK');
+                throw err;
+            }
+        });
     }
 };
 
@@ -271,8 +296,8 @@ async function createMySQLSchema() {
         `CREATE TABLE IF NOT EXISTS streaks (
             id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NOT NULL UNIQUE,
-            current_streak INT DEFAULT 1,
-            longest_streak INT DEFAULT 1,
+            current_streak INT DEFAULT 0,
+            longest_streak INT DEFAULT 0,
             last_active_date DATE NULL,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )`,
@@ -292,7 +317,7 @@ async function createMySQLSchema() {
             title VARCHAR(100) NOT NULL,
             description VARCHAR(255) NOT NULL,
             xp_reward INT DEFAULT 50,
-            icon VARCHAR(50) DEFAULT 'award'
+            icon VARCHAR(50) DEFAULT 'trophy'
         )`,
         `CREATE TABLE IF NOT EXISTS user_achievements (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -445,8 +470,8 @@ async function createSQLiteSchema() {
         CREATE TABLE IF NOT EXISTS streaks (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL UNIQUE,
-            current_streak INTEGER DEFAULT 1,
-            longest_streak INTEGER DEFAULT 1,
+            current_streak INTEGER DEFAULT 0,
+            longest_streak INTEGER DEFAULT 0,
             last_active_date TEXT,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         );
@@ -472,7 +497,7 @@ async function createSQLiteSchema() {
             title TEXT NOT NULL,
             description TEXT NOT NULL,
             xp_reward INTEGER DEFAULT 50,
-            icon TEXT DEFAULT 'award'
+            icon TEXT DEFAULT 'trophy'
         );
     `);
 
@@ -487,6 +512,24 @@ async function createSQLiteSchema() {
             UNIQUE(user_id, achievement_id)
         );
     `);
+
+    const indexStatements = [
+        'CREATE INDEX IF NOT EXISTS idx_goals_user ON goals(user_id)',
+        'CREATE INDEX IF NOT EXISTS idx_tasks_goal ON tasks(goal_id)',
+        'CREATE INDEX IF NOT EXISTS idx_tasks_milestone ON tasks(milestone_id)',
+        'CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status)',
+        'CREATE INDEX IF NOT EXISTS idx_tasks_due_date ON tasks(due_date)',
+        'CREATE INDEX IF NOT EXISTS idx_progress_logs_user ON progress_logs(user_id)',
+        'CREATE INDEX IF NOT EXISTS idx_ai_proposals_goal ON ai_proposals(goal_id)',
+        'CREATE INDEX IF NOT EXISTS idx_tasks_goal_status ON tasks(goal_id, status)',
+        'CREATE INDEX IF NOT EXISTS idx_xp_events_user_task ON xp_events(user_id, task_id)',
+        'CREATE INDEX IF NOT EXISTS idx_ai_proposals_user_status ON ai_proposals(user_id, status)',
+        'CREATE INDEX IF NOT EXISTS idx_progress_logs_user_goal ON progress_logs(user_id, goal_id, log_date)'
+    ];
+
+    for (const indexStatement of indexStatements) {
+        await runQuery(indexStatement);
+    }
 }
 
 // Initialize schema and seed baseline data
@@ -495,9 +538,28 @@ const initDB = async () => {
         // Fast-path check for serverless cold starts: skip 25+ DDL queries if schema + seed exist
         try {
             const [readyRows] = await getMySQLPool().execute(
-                "SELECT (SELECT COUNT(*) FROM achievements) as ach_cnt, (SELECT COUNT(*) FROM users WHERE email = 'madhav@example.com') as user_cnt"
+                `SELECT
+                    (SELECT COUNT(*) FROM information_schema.tables
+                     WHERE table_schema = DATABASE()
+                       AND table_name IN ('users', 'goals', 'milestones', 'tasks', 'progress_logs',
+                                          'ai_proposals', 'user_preferences', 'streaks', 'xp_events',
+                                          'achievements', 'user_achievements')) AS table_cnt,
+                    (SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics
+                     WHERE table_schema = DATABASE()
+                       AND index_name IN ('idx_goals_user', 'idx_tasks_goal', 'idx_tasks_milestone',
+                                          'idx_tasks_status', 'idx_tasks_due_date', 'idx_progress_logs_user',
+                                          'idx_ai_proposals_goal', 'idx_tasks_goal_status',
+                                          'idx_xp_events_user_task', 'idx_ai_proposals_user_status',
+                                          'idx_progress_logs_user_goal')) AS index_cnt,
+                    (SELECT COUNT(*) FROM achievements) AS ach_cnt,
+                    (SELECT COUNT(*) FROM users WHERE email = ?) AS user_cnt`,
+                ['madhav@example.com']
             );
-            if (readyRows[0] && Number(readyRows[0].ach_cnt) > 0 && Number(readyRows[0].user_cnt) > 0) {
+            if (readyRows[0] &&
+                Number(readyRows[0].table_cnt) === 11 &&
+                Number(readyRows[0].index_cnt) === 11 &&
+                Number(readyRows[0].ach_cnt) > 0 &&
+                Number(readyRows[0].user_cnt) > 0) {
                 return;
             }
         } catch (_) {

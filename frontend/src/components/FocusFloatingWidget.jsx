@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Play, Pause, Maximize2, PictureInPicture2, X, CheckCircle2, Flame } from 'lucide-react';
+import { Play, Pause, Maximize2, PictureInPicture2, X, Flame } from 'lucide-react';
 import { useFocus, formatTimerDisplay } from '../context/FocusContext';
 
 export const FocusFloatingWidget = ({ onCompleteSession }) => {
@@ -17,12 +17,36 @@ export const FocusFloatingWidget = ({ onCompleteSession }) => {
     openDesktopWidget
   } = useFocus();
 
+  const [confirmTaskId, setConfirmTaskId] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   if (!activeTask) return null;
 
+  const confirmComplete = confirmTaskId === activeTask.id;
+  const loggedMins = Math.max(1, Math.round(elapsedSeconds / 60));
+
+  const handleLogFromWidget = async () => {
+    if (elapsedSeconds < 1 || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await onCompleteSession(activeTask.id, loggedMins, false);
+      setConfirmTaskId(null);
+      clearTimer();
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleCompleteFromWidget = async () => {
-    const actualMins = Math.max(1, Math.round(elapsedSeconds / 60));
-    await onCompleteSession(activeTask.id, actualMins, true);
-    clearTimer();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await onCompleteSession(activeTask.id, loggedMins, true);
+      setConfirmTaskId(null);
+      clearTimer();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // 1. Always-On-Top Desktop Widget Portal (Outside Browser!)
@@ -50,7 +74,7 @@ export const FocusFloatingWidget = ({ onCompleteSession }) => {
                 {isRunning ? '● Focus Running' : '❚❚ Paused'}
               </span>
               <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                {Math.round(elapsedSeconds / 60)}m logged
+                Elapsed: {formatTimerDisplay(elapsedSeconds)}
               </span>
             </div>
 
@@ -78,43 +102,111 @@ export const FocusFloatingWidget = ({ onCompleteSession }) => {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
-              <button
-                onClick={toggleRun}
-                style={{
-                  flex: 1,
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontWeight: 700,
-                  fontSize: '12px',
-                  color: '#fff',
-                  background: isRunning
-                    ? 'linear-gradient(135deg, #f59e0b, #ef4444)'
-                    : 'linear-gradient(135deg, #6366f1, #ec4899)'
-                }}
-              >
-                {isRunning ? 'Pause' : 'Resume'}
-              </button>
-              <button
-                onClick={handleCompleteFromWidget}
-                disabled={elapsedSeconds < 5}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid rgba(16, 185, 129, 0.45)',
-                  cursor: elapsedSeconds < 5 ? 'not-allowed' : 'pointer',
-                  fontWeight: 700,
-                  fontSize: '12px',
-                  color: '#6ee7b7',
-                  background: 'rgba(16, 185, 129, 0.15)',
-                  opacity: elapsedSeconds < 5 ? 0.5 : 1
-                }}
-              >
-                Done (+20 XP)
-              </button>
-            </div>
+            {confirmComplete ? (
+              <div style={{
+                background: 'rgba(245, 158, 11, 0.14)',
+                border: '1px solid rgba(245, 158, 11, 0.45)',
+                borderRadius: '8px',
+                padding: '8px 10px'
+              }}>
+                <div style={{ fontSize: '11px', color: '#fde68a', fontWeight: 600, marginBottom: '6px' }}>
+                  Caution: Completed tasks cannot be reverted to Pending!
+                </div>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <button
+                    onClick={() => setConfirmTaskId(null)}
+                    disabled={isSubmitting}
+                    style={{
+                      flex: 1,
+                      padding: '6px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid rgba(148, 163, 184, 0.35)',
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                      fontSize: '11px',
+                      color: '#cbd5e1',
+                      background: 'rgba(15, 23, 42, 0.7)'
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleCompleteFromWidget}
+                    disabled={isSubmitting}
+                    style={{
+                      flex: 2,
+                      padding: '6px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid rgba(16, 185, 129, 0.5)',
+                      cursor: isSubmitting ? 'not-allowed' : 'pointer',
+                      fontWeight: 700,
+                      fontSize: '11px',
+                      color: '#6ee7b7',
+                      background: 'rgba(16, 185, 129, 0.2)'
+                    }}
+                  >
+                    {isSubmitting ? 'Saving...' : 'Confirm Complete (+20 XP)'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+                <button
+                  onClick={toggleRun}
+                  style={{
+                    flex: 1,
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontWeight: 700,
+                    fontSize: '12px',
+                    color: '#fff',
+                    background: isRunning
+                      ? 'linear-gradient(135deg, #f59e0b, #ef4444)'
+                      : 'linear-gradient(135deg, #6366f1, #ec4899)'
+                  }}
+                >
+                  {isRunning ? 'Pause' : 'Resume'}
+                </button>
+                <button
+                  onClick={handleLogFromWidget}
+                  disabled={elapsedSeconds < 1 || isSubmitting}
+                  title={elapsedSeconds < 1 ? 'Start timer to log minutes' : 'Log minutes without completing task'}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(129, 140, 248, 0.45)',
+                    cursor: elapsedSeconds < 1 || isSubmitting ? 'not-allowed' : 'pointer',
+                    fontWeight: 700,
+                    fontSize: '11.5px',
+                    color: '#c7d2fe',
+                    background: 'rgba(99, 102, 241, 0.2)',
+                    opacity: elapsedSeconds < 1 || isSubmitting ? 0.45 : 1
+                  }}
+                >
+                  {isSubmitting ? '...' : `Log ${loggedMins}m`}
+                </button>
+                <button
+                  onClick={() => setConfirmTaskId(activeTask.id)}
+                  disabled={elapsedSeconds < 1 || isSubmitting}
+                  title={elapsedSeconds < 1 ? 'Start timer first' : 'Complete task (irreversible)'}
+                  style={{
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(16, 185, 129, 0.45)',
+                    cursor: elapsedSeconds < 1 || isSubmitting ? 'not-allowed' : 'pointer',
+                    fontWeight: 700,
+                    fontSize: '11.5px',
+                    color: '#6ee7b7',
+                    background: 'rgba(16, 185, 129, 0.15)',
+                    opacity: elapsedSeconds < 1 || isSubmitting ? 0.45 : 1
+                  }}
+                >
+                  Done (+20 XP)
+                </button>
+              </div>
+            )}
           </div>,
           pipWindow.document.body
         )

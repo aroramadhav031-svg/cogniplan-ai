@@ -112,6 +112,11 @@ export const api = {
       headers: getHeaders()
     }).then(handleResponse),
 
+  getTaskLogs: (id) =>
+    fetch(`${API_BASE}/tasks/${id}/logs`, {
+      headers: getHeaders()
+    }).then(handleResponse),
+
   // AI Planning
   getAIStatus: () =>
     fetch(`${API_BASE}/ai/status`, {

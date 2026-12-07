@@ -1,13 +1,16 @@
 const { runQuery, getQuery, allQuery } = require('../config/db');
 const { awardXP, recordDailyActivity } = require('../services/gamificationEngine');
 
+const ALLOWED_TASK_STATUSES = new Set(['pending', 'in_progress', 'completed']);
+
 const getTasks = async (req, res) => {
     try {
         const userId = req.user.id;
         const { goal_id, status } = req.query;
 
         let query = `
-            SELECT t.*, g.title as goal_title, m.title as milestone_title
+            SELECT t.*, g.title as goal_title, m.title as milestone_title,
+                (SELECT COUNT(*) FROM progress_logs pl WHERE pl.task_id = t.id) as log_count
             FROM tasks t
             JOIN goals g ON t.goal_id = g.id
             LEFT JOIN milestones m ON t.milestone_id = m.id
@@ -50,6 +53,16 @@ const createTask = async (req, res) => {
             return res.status(403).json({ error: 'Goal does not belong to user' });
         }
 
+        if (milestone_id !== undefined && milestone_id !== null && milestone_id !== '') {
+            const milestone = await getQuery(
+                'SELECT id FROM milestones WHERE id = ? AND goal_id = ?',
+                [milestone_id, goal_id]
+            );
+            if (!milestone) {
+                return res.status(400).json({ error: 'Milestone does not belong to the specified goal' });
+            }
+        }
+
         const result = await runQuery(`
             INSERT INTO tasks (goal_id, milestone_id, title, description, estimated_minutes, priority, due_date)
             VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -88,14 +101,24 @@ const updateTask = async (req, res) => {
             return res.status(404).json({ error: 'Task not found or unauthorized' });
         }
 
+        if (status !== undefined && status !== null && !ALLOWED_TASK_STATUSES.has(status)) {
+            return res.status(400).json({
+                error: 'Invalid status. Allowed task statuses are: pending, in_progress, completed.'
+            });
+        }
+
         const wasCompleted = existingTask.status === 'completed';
         const nowCompleted = status === 'completed';
+
+        if (wasCompleted && status && status !== 'completed') {
+            return res.status(409).json({
+                error: 'Completed tasks are locked and cannot be reverted back to pending or in progress.'
+            });
+        }
 
         let completedAt = existingTask.completed_at;
         if (!wasCompleted && nowCompleted) {
             completedAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
-        } else if (wasCompleted && !nowCompleted && status) {
-            completedAt = null;
         }
 
         // Accumulate focus minutes when logging a Pomodoro/Focus session
@@ -105,7 +128,7 @@ const updateTask = async (req, res) => {
             : actual_minutes;
         const nextStatus = status || (loggedFocusMins > 0 && existingTask.status === 'pending' ? 'in_progress' : null);
 
-        await runQuery(`
+        const updateResult = await runQuery(`
             UPDATE tasks 
             SET title = COALESCE(?, title),
                 description = COALESCE(?, description),
@@ -115,7 +138,7 @@ const updateTask = async (req, res) => {
                 priority = COALESCE(?, priority),
                 completed_at = ?,
                 updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
+            WHERE id = ? AND (? = 0 OR status != 'completed')
         `, [
             title,
             description,
@@ -124,7 +147,8 @@ const updateTask = async (req, res) => {
             due_date,
             priority,
             completedAt,
-            taskId
+            taskId,
+            !wasCompleted && nowCompleted ? 1 : 0
         ]);
 
         let gamificationUpdate = null;
@@ -147,7 +171,7 @@ const updateTask = async (req, res) => {
         }
 
         // Award XP and update streak if task newly completed (Idempotent: only if not already awarded)
-        if (!wasCompleted && nowCompleted) {
+        if (!wasCompleted && nowCompleted && updateResult.changes > 0) {
             const alreadyAwarded = await getQuery(
                 'SELECT id FROM xp_events WHERE user_id = ? AND task_id = ?',
                 [userId, taskId]
@@ -160,6 +184,14 @@ const updateTask = async (req, res) => {
 
             // Log progress
             const today = new Date().toISOString().split('T')[0];
+            const minutesForCompletionLog = loggedFocusMins > 0
+                ? loggedFocusMins
+                : (actual_minutes !== undefined && actual_minutes !== null
+                    ? Number(actual_minutes)
+                    : (Number(existingTask.actual_minutes) > 0 ? 0 : (existingTask.estimated_minutes || 60)));
+            const completionLogNote = loggedFocusMins > 0
+                ? 'Focus session completed task'
+                : 'Task completed';
             await runQuery(`
                 INSERT INTO progress_logs (user_id, goal_id, task_id, minutes_spent, log_date, notes)
                 VALUES (?, ?, ?, ?, ?, ?)
@@ -167,9 +199,9 @@ const updateTask = async (req, res) => {
                 userId,
                 existingTask.goal_id,
                 taskId,
-                actual_minutes || existingTask.estimated_minutes || 60,
+                minutesForCompletionLog,
                 today,
-                'Task completed'
+                completionLogNote
             ]);
 
             // Check if entire milestone is now finished (only award if milestone wasn't already completed)
@@ -237,9 +269,40 @@ const deleteTask = async (req, res) => {
     }
 };
 
+const getTaskLogs = async (req, res) => {
+    try {
+        const userId = req.user.id;
+        const taskId = req.params.id;
+
+        const task = await getQuery(`
+            SELECT t.id, t.title, t.actual_minutes, t.estimated_minutes, t.status
+            FROM tasks t
+            JOIN goals g ON t.goal_id = g.id
+            WHERE t.id = ? AND g.user_id = ?
+        `, [taskId, userId]);
+
+        if (!task) {
+            return res.status(404).json({ error: 'Task not found or unauthorized' });
+        }
+
+        const logs = await allQuery(`
+            SELECT id, minutes_spent, log_date, notes, created_at
+            FROM progress_logs
+            WHERE task_id = ? AND user_id = ?
+            ORDER BY created_at DESC, id DESC
+        `, [taskId, userId]);
+
+        res.json({ task, logs });
+    } catch (err) {
+        console.error('Error fetching task time logs:', err);
+        res.status(500).json({ error: 'Failed to retrieve task time logs' });
+    }
+};
+
 module.exports = {
     getTasks,
     createTask,
     updateTask,
-    deleteTask
+    deleteTask,
+    getTaskLogs
 };

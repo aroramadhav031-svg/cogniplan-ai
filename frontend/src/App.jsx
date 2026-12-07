@@ -186,17 +186,27 @@ export function App() {
   };
 
   // Task Status Update (Optimistic UI + Backend Sync & Gamification)
-  const handleUpdateTaskStatus = async (taskId, newStatus, actualMinutes = null) => {
+  const handleUpdateTaskStatus = async (taskId, newStatus, logMinutes = null) => {
+    const currentTask = tasks.find(t => t.id === taskId);
+    if (currentTask && currentTask.status === 'completed' && newStatus !== 'completed') {
+      showToast('🔒 Completed tasks are locked and cannot be reverted back to Pending.', 'error');
+      return;
+    }
+
     const previousTasks = tasks;
     // Optimistically move card immediately in UI (0ms latency)
     setTasks(prev => prev.map(t =>
       t.id === taskId
-        ? { ...t, status: newStatus, ...(actualMinutes !== null && actualMinutes !== undefined ? { actual_minutes: actualMinutes } : {}) }
+        ? {
+            ...t,
+            status: newStatus,
+            ...(logMinutes ? { actual_minutes: (Number(t.actual_minutes) || 0) + Number(logMinutes) } : {})
+          }
         : t
     ));
 
     if (newStatus === 'completed') {
-      showToast('🎯 Task complete! +20 XP awarded');
+      showToast('🎯 Task complete & locked! +20 XP awarded');
     } else if (newStatus === 'in_progress') {
       showToast('🚀 Task marked In Progress!', 'info');
     } else {
@@ -205,8 +215,8 @@ export function App() {
 
     try {
       const payload = { status: newStatus };
-      if (actualMinutes !== null && actualMinutes !== undefined) {
-        payload.actual_minutes = actualMinutes;
+      if (logMinutes !== null && logMinutes !== undefined && Number(logMinutes) > 0) {
+        payload.log_minutes = Number(logMinutes);
       }
       await api.updateTask(taskId, payload);
       await loadDashboardData();
@@ -455,6 +465,7 @@ export function App() {
                   onSimulateOverdue={handleSimulateOverdue}
                   onDeleteTask={handleDeleteTask}
                   onCreateTask={handleCreateTask}
+                  onNotify={showToast}
                 />
               </div>
             </div>
@@ -511,6 +522,7 @@ export function App() {
               onSimulateOverdue={handleSimulateOverdue}
               onDeleteTask={handleDeleteTask}
               onCreateTask={handleCreateTask}
+              onNotify={showToast}
             />
           </div>
         )}

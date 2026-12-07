@@ -156,3 +156,7 @@ CREATE INDEX idx_tasks_status ON tasks(status);
 CREATE INDEX idx_tasks_due_date ON tasks(due_date);
 CREATE INDEX idx_progress_logs_user ON progress_logs(user_id);
 CREATE INDEX idx_ai_proposals_goal ON ai_proposals(goal_id);
+CREATE INDEX idx_tasks_goal_status ON tasks(goal_id, status);
+CREATE INDEX idx_xp_events_user_task ON xp_events(user_id, task_id);
+CREATE INDEX idx_ai_proposals_user_status ON ai_proposals(user_id, status);
+CREATE INDEX idx_progress_logs_user_goal ON progress_logs(user_id, goal_id, log_date);

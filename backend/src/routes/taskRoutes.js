@@ -6,6 +6,7 @@ const { authMiddleware } = require('../middleware/auth');
 router.use(authMiddleware);
 
 router.get('/', taskController.getTasks);
+router.get('/:id/logs', taskController.getTaskLogs);
 router.post('/', taskController.createTask);
 router.patch('/:id', taskController.updateTask);
 router.delete('/:id', taskController.deleteTask);

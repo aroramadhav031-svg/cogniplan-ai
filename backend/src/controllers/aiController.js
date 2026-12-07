@@ -79,8 +79,8 @@ const approveProposal = async (req, res) => {
             return res.status(404).json({ error: 'Proposal not found' });
         }
 
-        if (proposalRecord.status === 'approved') {
-            return res.status(409).json({ error: 'Proposal has already been approved and scheduled.' });
+        if (proposalRecord.status !== 'pending') {
+            return res.status(409).json({ error: 'Only pending proposals can be approved.' });
         }
 
         const proposalData = edited_proposal || JSON.parse(proposalRecord.proposal_json);
@@ -90,6 +90,16 @@ const approveProposal = async (req, res) => {
 
         // ACID Transaction: Atomic insertion of all milestones, tasks, proposal state update, and XP award
         const txResult = await withTransaction(async (tx) => {
+            const claim = await tx.runQuery(
+                "UPDATE ai_proposals SET status = 'approved' WHERE id = ? AND user_id = ? AND status = 'pending'",
+                [proposalId, userId]
+            );
+            if (claim.changes !== 1) {
+                const error = new Error('Proposal has already been processed.');
+                error.status = 409;
+                throw error;
+            }
+
             let createdMilestonesCount = 0;
             let createdTasksCount = 0;
 
@@ -123,12 +133,6 @@ const approveProposal = async (req, res) => {
                     createdTasksCount++;
                 }
             }
-
-            // Update proposal status to approved
-            await tx.runQuery(
-                "UPDATE ai_proposals SET status = 'approved' WHERE id = ?",
-                [proposalId]
-            );
 
             // Record XP event within same atomic transaction
             await tx.runQuery(

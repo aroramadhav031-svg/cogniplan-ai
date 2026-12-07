@@ -1,5 +1,5 @@
-import React from 'react';
-import { X, Play, Pause, RotateCcw, CheckCircle2, Flame, PictureInPicture2, Minimize2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Play, Pause, RotateCcw, CheckCircle2, Flame, PictureInPicture2, Minimize2, AlertTriangle } from 'lucide-react';
 import { useFocus, formatTimerDisplay } from '../context/FocusContext';
 
 export const FocusTimerModal = ({ onCompleteSession }) => {
@@ -18,18 +18,33 @@ export const FocusTimerModal = ({ onCompleteSession }) => {
     openDesktopWidget
   } = useFocus();
 
+  const [confirmTaskId, setConfirmTaskId] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   if (!isOpen || !task) return null;
 
-  const handleFinishEarly = async () => {
-    const actualMins = Math.max(1, Math.round(elapsedSeconds / 60));
-    await onCompleteSession(task.id, actualMins, true); // true = mark task completed
-    clearTimer();
+  const confirmComplete = confirmTaskId === task.id;
+  const loggedMins = Math.max(1, Math.round(elapsedSeconds / 60));
+
+  const handleFinishConfirmed = async () => {
+    setIsSubmitting(true);
+    try {
+      await onCompleteSession(task.id, loggedMins, true); // true = mark task completed
+      setConfirmTaskId(null);
+      clearTimer();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleLogProgressOnly = async () => {
-    const actualMins = Math.max(1, Math.round(elapsedSeconds / 60));
-    await onCompleteSession(task.id, actualMins, false); // false = keep in progress
-    clearTimer();
+    setIsSubmitting(true);
+    try {
+      await onCompleteSession(task.id, loggedMins, false); // false = keep in progress
+      clearTimer();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -127,7 +142,7 @@ export const FocusTimerModal = ({ onCompleteSession }) => {
 
           {elapsedSeconds > 0 && (
             <div style={{ fontSize: '0.7rem', color: '#818cf8', marginTop: 4 }}>
-              Active: {Math.round(elapsedSeconds / 60)} min logged
+              Elapsed: {formatTimerDisplay(elapsedSeconds)} (~{loggedMins}m)
             </div>
           )}
         </div>
@@ -167,32 +182,86 @@ export const FocusTimerModal = ({ onCompleteSession }) => {
         </div>
 
         {/* Finish & Persist Actions */}
-        <div style={{
-          display: 'flex',
-          gap: 10,
-          borderTop: '1px solid var(--border-color)',
-          paddingTop: 18,
-          justifyContent: 'center'
-        }}>
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={handleLogProgressOnly}
-            disabled={elapsedSeconds < 30}
-            title="Save elapsed minutes without closing task"
-          >
-            Log {Math.max(1, Math.round(elapsedSeconds / 60))}m (Keep In Progress)
-          </button>
+        {confirmComplete ? (
+          <div style={{
+            borderTop: '1px solid var(--border-color)',
+            paddingTop: 16,
+            textAlign: 'left'
+          }}>
+            <div style={{
+              background: 'rgba(245, 158, 11, 0.12)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+              borderRadius: 'var(--radius-md)',
+              padding: 12,
+              fontSize: '0.8rem',
+              color: '#fde68a',
+              marginBottom: 12,
+              display: 'flex',
+              gap: 8,
+              alignItems: 'flex-start'
+            }}>
+              <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2, color: '#fbbf24' }} />
+              <span>
+                <strong>Caution:</strong> Marking this task as <strong>Completed (+20 XP)</strong> is permanent and{' '}
+                <strong>cannot be reverted</strong> back to Pending or In Progress.
+              </span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => setConfirmTaskId(null)}
+                disabled={isSubmitting}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-success btn-sm"
+                onClick={handleFinishConfirmed}
+                disabled={isSubmitting}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <CheckCircle2 size={15} />
+                {isSubmitting ? 'Saving...' : `Confirm Complete (${loggedMins}m, +20 XP)`}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: 18 }}>
+            <div style={{
+              display: 'flex',
+              gap: 10,
+              justifyContent: 'center',
+              flexWrap: 'wrap'
+            }}>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={handleLogProgressOnly}
+                disabled={elapsedSeconds < 1 || isSubmitting}
+                title={elapsedSeconds < 1 ? 'Start timer first to log session time' : 'Save elapsed minutes to progress_logs without completing task'}
+              >
+                {elapsedSeconds < 1
+                  ? 'Start Timer to Log'
+                  : isSubmitting
+                    ? 'Saving...'
+                    : `Log ${loggedMins}m (Keep In Progress)`}
+              </button>
 
-          <button
-            className="btn btn-success btn-sm"
-            onClick={handleFinishEarly}
-            disabled={elapsedSeconds < 10}
-            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <CheckCircle2 size={15} />
-            Complete Task & Award XP
-          </button>
-        </div>
+              <button
+                className="btn btn-success btn-sm"
+                onClick={() => setConfirmTaskId(task.id)}
+                disabled={elapsedSeconds < 1 || isSubmitting}
+                title={elapsedSeconds < 1 ? 'Start timer first before completing' : 'Mark task Completed (irreversible)'}
+                style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+              >
+                <CheckCircle2 size={15} />
+                Complete Task & Award XP
+              </button>
+            </div>
+            <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: 10 }}>
+              Caution: Completing a task locks it permanently and cannot be reverted to Pending.
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );
