@@ -550,7 +550,7 @@ export const TaskBoard = ({
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
           gap: 18,
-          alignItems: 'start'
+          alignItems: 'stretch'
         }}>
           {/* Column 1: Pending */}
           <div
@@ -562,7 +562,7 @@ export const TaskBoard = ({
               border: dragOverColumn === 'pending' ? '2px dashed var(--accent-primary)' : '1px solid var(--border-color)',
               borderRadius: 'var(--radius-lg)',
               padding: 16,
-              minHeight: 380,
+              height: 'clamp(380px, 65vh, 680px)',
               display: 'flex',
               flexDirection: 'column',
               gap: 12,
@@ -570,7 +570,7 @@ export const TaskBoard = ({
             }}
           >
             {/* Column Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#94a3b8' }} />
                 <h4 style={{ fontSize: '0.95rem', fontWeight: 700 }}>To-Do / Pending</h4>
@@ -580,14 +580,16 @@ export const TaskBoard = ({
               </span>
             </div>
 
-            {/* Task Cards in Pending */}
-            {pendingTasks.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: '0.8rem', border: '1px dashed rgba(255,255,255,0.05)', borderRadius: 'var(--radius-md)' }}>
-                Drop tasks here
-              </div>
-            ) : (
-              pendingTasks.map(task => renderTaskCard(task, true))
-            )}
+            {/* Scrollable Task Cards in Pending */}
+            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, paddingRight: 4 }}>
+              {pendingTasks.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: '0.8rem', border: '1px dashed rgba(255,255,255,0.05)', borderRadius: 'var(--radius-md)' }}>
+                  Drop tasks here
+                </div>
+              ) : (
+                pendingTasks.map(task => renderTaskCard(task, true))
+              )}
+            </div>
           </div>
 
           {/* Column 2: In Progress */}
@@ -600,7 +602,7 @@ export const TaskBoard = ({
               border: dragOverColumn === 'in_progress' ? '2px dashed #06b6d4' : '1px solid rgba(6, 182, 212, 0.25)',
               borderRadius: 'var(--radius-lg)',
               padding: 16,
-              minHeight: 380,
+              height: 'clamp(380px, 65vh, 680px)',
               display: 'flex',
               flexDirection: 'column',
               gap: 12,
@@ -608,7 +610,7 @@ export const TaskBoard = ({
             }}
           >
             {/* Column Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#06b6d4', boxShadow: '0 0 8px #06b6d4' }} />
                 <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: '#22d3ee' }}>In Progress / Focus</h4>
@@ -618,14 +620,16 @@ export const TaskBoard = ({
               </span>
             </div>
 
-            {/* Task Cards in In Progress */}
-            {inProgressTasks.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: '0.8rem', border: '1px dashed rgba(6,182,212,0.15)', borderRadius: 'var(--radius-md)' }}>
-                Drag active task here or click 'Start'
-              </div>
-            ) : (
-              inProgressTasks.map(task => renderTaskCard(task, true))
-            )}
+            {/* Scrollable Task Cards in In Progress */}
+            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, paddingRight: 4 }}>
+              {inProgressTasks.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: '0.8rem', border: '1px dashed rgba(6,182,212,0.15)', borderRadius: 'var(--radius-md)' }}>
+                  Drag active task here or click 'Start'
+                </div>
+              ) : (
+                inProgressTasks.map(task => renderTaskCard(task, true))
+              )}
+            </div>
           </div>
 
           {/* Column 3: Completed */}
@@ -638,7 +642,7 @@ export const TaskBoard = ({
               border: dragOverColumn === 'completed' ? '2px dashed #10b981' : '1px solid rgba(16, 185, 129, 0.25)',
               borderRadius: 'var(--radius-lg)',
               padding: 16,
-              minHeight: 380,
+              height: 'clamp(380px, 65vh, 680px)',
               display: 'flex',
               flexDirection: 'column',
               gap: 12,
@@ -646,7 +650,7 @@ export const TaskBoard = ({
             }}
           >
             {/* Column Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981', boxShadow: '0 0 8px #10b981' }} />
                 <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: '#34d399' }}>Completed (+20 XP)</h4>
@@ -656,14 +660,16 @@ export const TaskBoard = ({
               </span>
             </div>
 
-            {/* Task Cards in Completed */}
-            {completedTasks.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: '0.8rem', border: '1px dashed rgba(16,185,129,0.15)', borderRadius: 'var(--radius-md)' }}>
-                Drop completed tasks here
-              </div>
-            ) : (
-              completedTasks.slice(0, 15).map(task => renderTaskCard(task, true))
-            )}
+            {/* Scrollable Task Cards in Completed */}
+            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12, paddingRight: 4 }}>
+              {completedTasks.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: '0.8rem', border: '1px dashed rgba(16,185,129,0.15)', borderRadius: 'var(--radius-md)' }}>
+                  Drop completed tasks here
+                </div>
+              ) : (
+                completedTasks.map(task => renderTaskCard(task, true))
+              )}
+            </div>
           </div>
         </div>
       ) : (
